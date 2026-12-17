@@ -47,9 +47,10 @@ It reads no file, no secret, and no session content, starts no process, and uses
 ## Check it
 
 ```sh
-node --test extensions/todos/todos.test.ts      # the tool, the routes, and the words it refuses
-node --test extensions/todos/todos-ui.test.ts   # the panel in Chromium; TODOS_SHOTS=<folder> writes screenshots
+npm run check   # the tool, the routes, and the words it refuses
 ```
+
+The panel check is manual for now: open it in Pi Pocket and use it. A Chromium test for the panel is planned (card 10).
 
 ## Publish it
 
