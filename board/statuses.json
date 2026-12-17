@@ -1,0 +1,10 @@
+{
+  "statuses": [
+    "backlog",
+    "in-progress",
+    "in-review",
+    "done"
+  ],
+  "final": "done",
+  "review": "in-review"
+}
