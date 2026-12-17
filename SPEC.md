@@ -1,0 +1,34 @@
+# SPEC
+
+What must stay true in this fork. One sentence per rule. `settled`: we agreed. `open`: we decide it later.
+Why lives in the ADRs; this page never explains, so it cannot disagree with them.
+
+## Storage
+
+- **R1.** The document kind is `x.todos.list`, and it is never renamed: a kind is stored data. `settled`. Check: none yet.
+- **R2.** A list belongs to one session, and a fork starts with the list as it is. `settled`. Check: none yet.
+
+## The tool
+
+- **R3.** `todo_write` replaces the whole list on every call, and there is no read tool. `settled`. Check: `todos.test.ts`.
+- **R4.** A task is one line of at most 200 characters with status `pending`, `active`, or `done`, and a list holds at most 50. `settled`. Check: `cleanTasks` in `todos.test.ts`.
+- **R5.** The tool's annotation does not claim it is read-only, because it writes the list. `settled`. Check: none yet.
+
+## The section
+
+- **R6.** The `todos` section shows the list of the session that made the request, and only while it has tasks. `settled`. Check: none yet.
+- **R7.** The section's text stays the same while the list is unchanged, for the provider's cache. `settled`. Check: none yet.
+
+## Two writers
+
+- **R8.** The panel and the tool are 2 writers on 1 list, and a write does not silently drop the other writer's change. `open`: the merge rule. Check: none yet.
+
+## The gate
+
+- **R9.** A check after the final answer has a cap, so the agent cannot loop. `open`: the cap. Check: none yet.
+
+## Names and access
+
+- **R10.** The extension name `todos`, the routes `GET`/`POST tasks/:conversation`, the panel id `todos`, and the event `todos` stay as they are. `settled`. Check: none yet.
+- **R11.** The panel and the routes are for the owner alone, and a route checks that the session is one the person can see. `settled`. Check: `todos.test.ts`.
+- **R12.** It reads no file, secret, or session content, starts no process, and uses no network. `settled`. Check: none yet.

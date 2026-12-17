@@ -6,6 +6,15 @@ A task list for each Pi Pocket session. Pi keeps it with its `todo_write` tool, 
 
 It works as the task lists of other agent harnesses do: the model sets the whole list each time, one task is `active`, and a task is `done` as soon as it is finished. The list belongs to the session, so a fork continues it, and a new session starts empty.
 
+## Why this project is different
+
+This is the owner's brownfield fork of `piromagnus/pi-pocket-todos`, not a cookie-cutter project: it keeps the original design and adds our own conventions beside it. Four homes, no overlap:
+
+- `AGENTS.md` - how we work.
+- The ADRs - why we chose something.
+- `SPEC.md` - what must stay true.
+- The board - who does what.
+
 ## Install
 
 Copy `todos.ts` and the `todos/` browser folder into the data folder's `extensions/` folder (default `~/.pi-pocket/extensions/`):
