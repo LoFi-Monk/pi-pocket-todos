@@ -5,8 +5,7 @@
   "description": "A task list for each Pi Pocket session: a todo_write tool, a panel, and two routes.",
   "license": "MIT",
   "scripts": {
-    "test": "node --import ./scripts/pocket-resolve.mjs --test \"test/**/*.test.ts\"",
-    "check": "npm test",
+    "check": "node --import ./scripts/pocket-resolve.mjs --test \"test/**/*.test.ts\"",
     "prepare": "git config core.hooksPath .githooks"
   }
 }
