@@ -1,0 +1,3 @@
+#!/bin/sh
+# No check, no go: a commit only lands when the tests pass.
+npm run check
