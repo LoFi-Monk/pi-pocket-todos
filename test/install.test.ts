@@ -33,7 +33,10 @@ it("copies the drop-in and retires the gallery record on the first run", async (
         await readFile(path.join(repo, "todos.ts"), "utf8"),
         "todos.ts is copied as it is",
     );
-    for (const file of await readdir(path.join(repo, "todos"))) {
+    // The shipped list, pinned: the entry's modules beside the panel and its style.
+    const shipped = ["core.ts", "index.js", "prompt.ts", "style.css", "tool.ts"];
+    assert.deepEqual((await readdir(path.join(repo, "todos"))).sort(), shipped, "todos/ holds the shipped files");
+    for (const file of shipped) {
         assert.ok(existsSync(path.join(dest, "todos", file)), `${file} is copied`);
     }
     assert.ok(!existsSync(gallery), "the gallery record is renamed away");

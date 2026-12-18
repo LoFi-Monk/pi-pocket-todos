@@ -15,5 +15,5 @@
         "allowJs": true,
         "skipLibCheck": true
     },
-    "include": ["todos.ts", "test/**/*.ts"]
+    "include": ["todos.ts", "todos/**/*.ts", "test/**/*.ts"]
 }

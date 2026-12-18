@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { describe as group, it } from "node:test";
 
-import createTodos, { cleanTasks, describe } from "../todos.ts";
-import type { Task } from "../todos.ts";
+import createTodos from "../todos.ts";
+import { cleanTasks, describe } from "../todos/core.ts";
+import type { Task } from "../todos/core.ts";
 
 // The routes take a ConversationId, which is a branded number at run time: a plain number stands in for it.
 const id = (value: number) => value as never;
