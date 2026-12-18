@@ -1,4 +1,4 @@
-// The Keep going gate, without a browser: the decision on its own, then the generation hook and the step task
+// The Persist gate, without a browser: the decision on its own, then the generation hook and the step task
 // it asks for, over a fake API that keeps the documents in memory, and the 2 routes over a fake web host.
 import assert from "node:assert/strict";
 import { describe as group, it } from "node:test";

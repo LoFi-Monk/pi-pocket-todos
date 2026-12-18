@@ -82,7 +82,7 @@ export default function setupSettings(pocket) {
         return html`<div class="td-settings">
             <label class="td-setting">
                 <span>
-                    Keep going
+                    Persist
                     <span class="muted small">Show the gate and let it continue a run.</span>
                 </span>
                 <input

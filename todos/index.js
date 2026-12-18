@@ -298,7 +298,7 @@ export default function setup(pocket) {
                                       checked=${gateState.on}
                                       onChange=${(event) => writeGate({ on: event.currentTarget.checked })}
                                   />
-                                  <span>Keep going</span>
+                                  <span>Persist</span>
                               </label>
                               <label class="td-gate-row">
                                   <span>cap</span>

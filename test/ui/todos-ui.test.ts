@@ -363,8 +363,8 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
     await page.goto(base);
     await page.waitForSelector(".td-gate");
 
-    // The controls read "Keep going", and they sit below the Add field, not at the top of the panel.
-    assert.equal((await page.textContent(".td-gate .td-gate-row span"))?.trim(), "Keep going");
+    // The controls read "Persist", and they sit below the Add field, not at the top of the panel.
+    assert.equal((await page.textContent(".td-gate .td-gate-row span"))?.trim(), "Persist");
     assert.equal(
         await page.evaluate(() => {
             const add = document.querySelector(".td-add");

@@ -238,8 +238,8 @@ it("opens the sheet from each gear, saves a toggle, and follows a published even
     assert.equal(await page.isChecked(".td-setting-overview"), true);
     assert.equal(await page.inputValue(".td-setting-cap"), "5");
     assert.equal(await page.isChecked(".td-setting-uncapped"), false);
-    // The sheet names the feature as the panel does: Keep going.
-    assert.match((await page.textContent(".td-setting")) ?? "", /Keep going/);
+    // The sheet names the feature as the panel does: Persist.
+    assert.match((await page.textContent(".td-setting")) ?? "", /Persist/);
 
     // Turn the gate feature off: the whole setting goes to the route, and the panel's gate controls go.
     await page.uncheck(".td-setting-gate");
