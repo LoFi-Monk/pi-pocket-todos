@@ -1,0 +1,11 @@
+{
+    "printWidth": 120,
+    "tabWidth": 4,
+    "endOfLine": "auto",
+    "overrides": [
+        {
+            "files": "package.json",
+            "options": { "tabWidth": 2 }
+        }
+    ]
+}

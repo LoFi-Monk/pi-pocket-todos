@@ -165,11 +165,7 @@ export default function createTodos(_host: unknown, web: Web) {
             tasks: Type.Array(
                 Type.Object({
                     text: Type.String({ description: "One task, in a few words" }),
-                    status: Type.Union([
-                        Type.Literal("pending"),
-                        Type.Literal("active"),
-                        Type.Literal("done"),
-                    ]),
+                    status: Type.Union([Type.Literal("pending"), Type.Literal("active"), Type.Literal("done")]),
                 }),
                 { description: "Every task, in order. It replaces the list." },
             ),
@@ -251,9 +247,7 @@ export default function createTodos(_host: unknown, web: Web) {
         }
 
         // The revision is checked in the transaction, so 2 writers that read the same list cannot both land.
-        const outcome = await request.commit(async (tx) =>
-            setList(await tx.doc(Tasks, conversation), rev, items),
-        );
+        const outcome = await request.commit(async (tx) => setList(await tx.doc(Tasks, conversation), rev, items));
 
         if (!outcome.wrote) {
             // An error carries its words only, so the panel reads the live list and revision with GET.

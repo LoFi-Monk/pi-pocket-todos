@@ -13,7 +13,10 @@ const config = path.join(repo, "tsconfig.typecheck.json");
 
 // JSON paths use forward slashes on every platform.
 const fromInstall = (...parts) =>
-    path.join(pocketRoot, "node_modules", ...parts).split(path.sep).join("/");
+    path
+        .join(pocketRoot, "node_modules", ...parts)
+        .split(path.sep)
+        .join("/");
 
 await mkdir(shims, { recursive: true });
 
@@ -41,18 +44,12 @@ await writeFile(
                 // The same packages that the resolve hook gives the tests.
                 paths: {
                     "@earendil-works/pi-ai": ["./.typecheck/pi-ai.d.ts"],
-                    "@earendil-works/pi-ai-real": [
-                        fromInstall("@earendil-works", "pi-ai", "dist", "index.d.ts"),
-                    ],
-                    "@earendil-works/pi-durable": [
-                        fromInstall("@earendil-works", "pi-durable", "dist", "index.d.ts"),
-                    ],
+                    "@earendil-works/pi-ai-real": [fromInstall("@earendil-works", "pi-ai", "dist", "index.d.ts")],
+                    "@earendil-works/pi-durable": [fromInstall("@earendil-works", "pi-durable", "dist", "index.d.ts")],
                     "@earendil-works/pi-durable/env": [
                         fromInstall("@earendil-works", "pi-durable", "dist", "env", "index.d.ts"),
                     ],
-                    "@earendil-works/pi-schema": [
-                        fromInstall("@earendil-works", "pi-schema", "dist", "index.d.ts"),
-                    ],
+                    "@earendil-works/pi-schema": [fromInstall("@earendil-works", "pi-schema", "dist", "index.d.ts")],
                     "@earendil-works/chord/context": [
                         fromInstall("@earendil-works", "chord", "dist", "context", "index.d.ts"),
                     ],

@@ -180,8 +180,14 @@ const PAGE = `<!doctype html>
 const folder = join(import.meta.dirname, "..");
 const served = new Map<string, { file: string; type: string }>([
     ["/todos/index.js", { file: join(folder, "todos", "index.js"), type: "text/javascript" }],
-    ["/vendor/preact.mjs", { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" }],
-    ["/vendor/hooks.mjs", { file: join(pocketRoot, "node_modules", "preact", "hooks", "dist", "hooks.mjs"), type: "text/javascript" }],
+    [
+        "/vendor/preact.mjs",
+        { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" },
+    ],
+    [
+        "/vendor/hooks.mjs",
+        { file: join(pocketRoot, "node_modules", "preact", "hooks", "dist", "hooks.mjs"), type: "text/javascript" },
+    ],
     ["/vendor/htm.mjs", { file: join(pocketRoot, "node_modules", "htm", "dist", "htm.mjs"), type: "text/javascript" }],
 ]);
 

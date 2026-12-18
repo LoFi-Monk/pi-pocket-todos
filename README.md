@@ -47,9 +47,11 @@ It reads no file, no secret, and no session content, starts no process, and uses
 ## Check it
 
 ```sh
-npm run check      # the typecheck, then the unit tests: the tool, the routes, and the words it refuses
+npm run check      # the typecheck, the unit tests, then the formatting check
 npm run check:ui   # the panel in headless Chromium: tick, add, delete, Clear done
 ```
+
+The unit tests cover the tool, the routes, and the words it refuses. `format:check` runs `prettier --check .`: `.prettierrc` holds the style, and `.prettierignore` holds the files it must not read.
 
 `check:ui` runs `test/todos-ui.test.ts`: it starts a small server, loads the panel with a fake `pocket`, and drives its DOM. It is not part of `check`, because it starts a browser and a server, so the pre-commit hook stays fast and headless-free.
 

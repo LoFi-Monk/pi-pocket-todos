@@ -9,7 +9,9 @@ Doc homes: README.md, "Why this project is different".
 
 ## Run and check
 
-`npm run check` runs the typecheck and then the unit tests, and `npm run check:ui` runs the panel test in Chromium. `check` leaves out the UI test: it starts a browser and a server, so the hook stays fast and headless-free. Node 24.13.0 runs the `.ts` files directly.
+`npm run check` runs the typecheck, then the unit tests, then the formatting check (`prettier --check .`), and `npm run check:ui` runs the panel test in Chromium. `check` leaves out the UI test: it starts a browser and a server, so the hook stays fast and headless-free. Node 24.13.0 runs the `.ts` files directly.
+
+`.prettierrc` holds the style: 4 spaces, 120 columns, and `endOfLine: auto`, because a Windows checkout has CRLF line ends. `.prettierignore` holds what it must not read: dependencies, the lock file, the generated typecheck files, test output, and the board's folder.
 
 `@earendil-works/pi-durable` and `pi-ai` resolve from the Pi Pocket install through `scripts/pocket-resolve.mjs`. Nothing is copied into this repo.
 

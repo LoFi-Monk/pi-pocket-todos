@@ -47,7 +47,9 @@ export async function install({ dest = defaultDest(), source = repo } = {}) {
             lines.push(`kept ${gallery}: ${backup} already holds the first backup, check it by hand`);
         } else {
             await rename(gallery, backup);
-            lines.push(`renamed todos.gallery.json -> todos.gallery.json.bak, so the gallery stops managing the old entry`);
+            lines.push(
+                `renamed todos.gallery.json -> todos.gallery.json.bak, so the gallery stops managing the old entry`,
+            );
         }
     }
 

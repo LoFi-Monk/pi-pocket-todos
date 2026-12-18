@@ -129,9 +129,7 @@ export default function setup(pocket) {
         const toggle = (at) => {
             write(
                 shown.items.map((task, index) =>
-                    index === at
-                        ? { ...task, status: task.status === "done" ? "pending" : "done" }
-                        : task,
+                    index === at ? { ...task, status: task.status === "done" ? "pending" : "done" } : task,
                 ),
             );
         };
@@ -154,22 +152,18 @@ export default function setup(pocket) {
         }
 
         const done = state.items.filter((task) => task.status === "done").length;
-        const percent =
-            state.items.length === 0 ? 0 : Math.round((done / state.items.length) * 100);
+        const percent = state.items.length === 0 ? 0 : Math.round((done / state.items.length) * 100);
 
         return html`<div class="td-panel">
             <div class="td-head">
                 <span class="td-count">${done}/${state.items.length}</span>
-                <span class="td-bar"
-                    ><span class="td-fill" style=${`width:${percent}%`}></span
-                ></span>
+                <span class="td-bar"><span class="td-fill" style=${`width:${percent}%`}></span></span>
                 ${
                     done === 0
                         ? null
                         : html`<button
                               class="td-link"
-                              onClick=${() =>
-                                  write(shown.items.filter((task) => task.status !== "done"))}
+                              onClick=${() => write(shown.items.filter((task) => task.status !== "done"))}
                           >
                               Clear done
                           </button>`
@@ -194,17 +188,12 @@ export default function setup(pocket) {
                                           ${task.status === "done" ? "✓" : ""}
                                       </button>
                                       <span class="td-text">${task.text}</span>
-                                      ${
-                                          task.status === "active"
-                                              ? html`<span class="td-now">now</span>`
-                                              : null
-                                      }
+                                      ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
                                       <button
                                           class="td-drop"
                                           aria-label=${`Delete: ${task.text}`}
                                           title="Delete"
-                                          onClick=${() =>
-                                              write(shown.items.filter((_, at) => at !== index))}
+                                          onClick=${() => write(shown.items.filter((_, at) => at !== index))}
                                       >
                                           ×
                                       </button>
@@ -212,11 +201,7 @@ export default function setup(pocket) {
                           )}
                       </ul>`
             }
-            ${
-                state.error === null
-                    ? null
-                    : html`<p class="td-error small" role="alert">${state.error}</p>`
-            }
+            ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
             <form class="td-add" onSubmit=${add}>
                 <input
                     type="text"

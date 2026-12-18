@@ -6,13 +6,15 @@
   "license": "MIT",
   "scripts": {
     "typecheck": "node scripts/typecheck.mjs",
-    "check": "npm run typecheck && node --import ./scripts/pocket-resolve.mjs --test test/todos.test.ts test/install.test.ts",
+    "check": "npm run typecheck && node --import ./scripts/pocket-resolve.mjs --test test/todos.test.ts test/install.test.ts && npm run format:check",
+    "format:check": "prettier --check .",
     "check:ui": "node --import ./scripts/pocket-resolve.mjs --test test/todos-ui.test.ts",
     "install:ext": "node scripts/install.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
     "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
     "typescript": "^7.1.2"
   }
 }

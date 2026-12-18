@@ -74,7 +74,9 @@ it("exits 1 with a clear message when the repo is missing its files", async (t) 
     await mkdir(path.join(fake, "scripts"), { recursive: true });
     await copyFile(path.join(repo, "scripts", "install.mjs"), path.join(fake, "scripts", "install.mjs"));
 
-    const run = spawnSync(process.execPath, [path.join(fake, "scripts", "install.mjs"), "--dest", dest], { encoding: "utf8" });
+    const run = spawnSync(process.execPath, [path.join(fake, "scripts", "install.mjs"), "--dest", dest], {
+        encoding: "utf8",
+    });
 
     assert.equal(run.status, 1, "it fails");
     assert.match(run.stderr, /Missing todos\.ts/, "the message names the missing file");

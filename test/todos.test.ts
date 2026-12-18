@@ -50,11 +50,19 @@ function fakeWeb() {
             }
             return run({
                 doc: async () => ({
-                    get items() { return stored.items; },
-                    set items(value: Task[]) { stored.items = value; },
-                    get rev() { return stored.rev; },
+                    get items() {
+                        return stored.items;
+                    },
+                    set items(value: Task[]) {
+                        stored.items = value;
+                    },
+                    get rev() {
+                        return stored.rev;
+                    },
                     // The fake keeps the stored shape, so an absent revision stays absent until a write adds it.
-                    set rev(value: number | undefined) { stored.rev = value; },
+                    set rev(value: number | undefined) {
+                        stored.rev = value;
+                    },
                 }),
             });
         },
@@ -68,10 +76,9 @@ function fakeWeb() {
 
 group("cleanTasks", () => {
     it("keeps text and status, and drops other keys", () => {
-        assert.deepEqual(
-            cleanTasks([{ text: "write the test", status: "active", extra: true }]),
-            [{ text: "write the test", status: "active" }],
-        );
+        assert.deepEqual(cleanTasks([{ text: "write the test", status: "active", extra: true }]), [
+            { text: "write the test", status: "active" },
+        ]);
     });
 
     it("makes each task one line", () => {
@@ -211,11 +218,7 @@ group("the todos section", () => {
         extension.sections!.find((each) => each.key === "todos")!;
 
     // The section's input as Pi Pocket gives it, and what it asked the document reader for.
-    const render = async (
-        lists: Map<number, Stored> = new Map(),
-        conversation = 7,
-        context = {},
-    ) => {
+    const render = async (lists: Map<number, Stored> = new Map(), conversation = 7, context = {}) => {
         const calls: unknown[][] = [];
         const input = {
             conversationId: id(conversation),
@@ -329,7 +332,10 @@ group("the routes", () => {
             ),
             (failure: { status?: number; message: string }) => {
                 assert.equal(failure.status, 409);
-                assert.match(failure.message, /The list changed since you read it; set the whole list again from this one\./);
+                assert.match(
+                    failure.message,
+                    /The list changed since you read it; set the whole list again from this one\./,
+                );
                 assert.match(failure.message, /revision 1/);
 
                 return true;
@@ -352,7 +358,10 @@ group("the routes", () => {
     it("refuses an invalid list with the words cleanTasks gives", async () => {
         const { routes, request } = fakeWeb();
         const handler = routes.get("POST tasks/:conversation")!;
-        await assert.rejects(handler(request(7, { body: { items: [{ text: "", status: "pending" }] } })), /Every task needs text/);
+        await assert.rejects(
+            handler(request(7, { body: { items: [{ text: "", status: "pending" }] } })),
+            /Every task needs text/,
+        );
         await assert.rejects(handler(request(7, { body: { items: "nope" } })), /tasks must be a list/);
     });
 

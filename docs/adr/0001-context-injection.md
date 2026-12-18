@@ -11,7 +11,8 @@ Pi keeps the task list only through `todo_write`: the tool replaces the whole li
 1. The dynamic section injects **the whole task list plus the instructions on every request**, read from the session's `x.todos.list` document with `input.conversationId` and `input.read.snapshot`. The agent never reads the document itself.
 2. With an **empty list**, the section still gives the 3+ steps line, exactly:
 
-   > When the work has 3 steps or more, plan with todo_write: write the whole list before the first step; change it with todo_write (the whole list).
+    > When the work has 3 steps or more, plan with todo_write: write the whole list before the first step; change it with todo_write (the whole list).
+
 3. With a **list**, the section gives the instructions and the full list, with `[ ]` for pending, `[>]` for active, and `[x]` for done.
 4. The injected text includes the 3+ steps rule.
 5. The instructions say: mark the task you are on active; mark it done as soon as it is finished; work the list in order; test before any fence. They do **not** say "keep one active": an agent could leave one active only to satisfy the wording.
