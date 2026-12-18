@@ -244,7 +244,52 @@ export default function setup(pocket) {
                 </button>
             </div>
             ${
+                state.items.length === 0
+                    ? html`<p class="muted small">
+                          No tasks. Pi writes them with its todo_write tool, or add one here.
+                      </p>`
+                    : html`<ul class="td-list">
+                          ${state.items.map(
+                              (task, index) =>
+                                  html`<li class=${`td-task td-${task.status}`}>
+                                      <button
+                                          class="td-check"
+                                          aria-pressed=${task.status === "done"}
+                                          aria-label=${`Done: ${task.text}`}
+                                          title=${task.status === "done" ? "Not done" : "Done"}
+                                          onClick=${() => toggle(index)}
+                                      >
+                                          ${task.status === "done" ? "✓" : ""}
+                                      </button>
+                                      <span class="td-text">${task.text}</span>
+                                      ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
+                                      <button
+                                          class="td-drop"
+                                          aria-label=${`Delete: ${task.text}`}
+                                          title="Delete"
+                                          onClick=${() => write(shown.items.filter((_, at) => at !== index))}
+                                      >
+                                          ×
+                                      </button>
+                                  </li>`,
+                          )}
+                      </ul>`
+            }
+            ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
+            <form class="td-add" onSubmit=${add}>
+                <input
+                    type="text"
+                    maxlength="200"
+                    placeholder="Add a task"
+                    aria-label="Add a task"
+                    value=${draft}
+                    onInput=${(event) => setDraft(event.currentTarget.value)}
+                />
+                <button class="button" type="submit">Add</button>
+            </form>
+            ${
                 // The gate feature off hides its controls: the hook does not arm or continue, so they would lie.
+                // It sits under the Add field: the controls are set once, not watched, so the list keeps the top.
                 settingsState.gate
                     ? html`<div class="td-gate">
                               <label class="td-gate-row">
@@ -253,7 +298,7 @@ export default function setup(pocket) {
                                       checked=${gateState.on}
                                       onChange=${(event) => writeGate({ on: event.currentTarget.checked })}
                                   />
-                                  <span>Work until done</span>
+                                  <span>Keep going</span>
                               </label>
                               <label class="td-gate-row">
                                   <span>cap</span>
@@ -308,50 +353,6 @@ export default function setup(pocket) {
                           }`
                     : null
             }
-            ${
-                state.items.length === 0
-                    ? html`<p class="muted small">
-                          No tasks. Pi writes them with its todo_write tool, or add one here.
-                      </p>`
-                    : html`<ul class="td-list">
-                          ${state.items.map(
-                              (task, index) =>
-                                  html`<li class=${`td-task td-${task.status}`}>
-                                      <button
-                                          class="td-check"
-                                          aria-pressed=${task.status === "done"}
-                                          aria-label=${`Done: ${task.text}`}
-                                          title=${task.status === "done" ? "Not done" : "Done"}
-                                          onClick=${() => toggle(index)}
-                                      >
-                                          ${task.status === "done" ? "✓" : ""}
-                                      </button>
-                                      <span class="td-text">${task.text}</span>
-                                      ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
-                                      <button
-                                          class="td-drop"
-                                          aria-label=${`Delete: ${task.text}`}
-                                          title="Delete"
-                                          onClick=${() => write(shown.items.filter((_, at) => at !== index))}
-                                      >
-                                          ×
-                                      </button>
-                                  </li>`,
-                          )}
-                      </ul>`
-            }
-            ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
-            <form class="td-add" onSubmit=${add}>
-                <input
-                    type="text"
-                    maxlength="200"
-                    placeholder="Add a task"
-                    aria-label="Add a task"
-                    value=${draft}
-                    onInput=${(event) => setDraft(event.currentTarget.value)}
-                />
-                <button class="button" type="submit">Add</button>
-            </form>
         </div>`;
     }
 

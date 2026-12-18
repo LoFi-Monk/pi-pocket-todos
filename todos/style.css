@@ -144,14 +144,12 @@
     color: var(--err);
 }
 
+/* One quiet line under the Add field: no box, so the controls read as settings, not as a card in the list. */
 .td-gate {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
-    padding: 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    gap: 12px;
     color: var(--muted);
     font-size: 12px;
 }

@@ -363,6 +363,18 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
     await page.goto(base);
     await page.waitForSelector(".td-gate");
 
+    // The controls read "Keep going", and they sit below the Add field, not at the top of the panel.
+    assert.equal((await page.textContent(".td-gate .td-gate-row span"))?.trim(), "Keep going");
+    assert.equal(
+        await page.evaluate(() => {
+            const add = document.querySelector(".td-add");
+            const gate = document.querySelector(".td-gate");
+
+            return Boolean(add && gate && add.compareDocumentPosition(gate) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }),
+        true,
+    );
+
     const toggle = page.locator(".td-gate input[type=checkbox]").nth(0);
     const uncapped = page.locator(".td-gate input[type=checkbox]").nth(1);
     const cap = page.locator(".td-cap");
