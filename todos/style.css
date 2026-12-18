@@ -149,9 +149,14 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 6px 12px;
     color: var(--muted);
     font-size: 12px;
+}
+
+/* The browser gives a checkbox its own margin: without this, the row starts a few pixels right of the Add input. */
+.td-gate input {
+    margin: 0;
 }
 
 .td-gate-row {
@@ -160,8 +165,38 @@
     gap: 6px;
 }
 
+/* A label stays on one line: at a narrow width "Persist" broke in two, and the rows wrap as a whole instead. */
+.td-gate-row span {
+    white-space: nowrap;
+}
+
+/* The cap reads as a small number, not a text box: 2 digits wide, one text line tall, right-aligned. */
 .td-cap {
-    width: 56px;
+    box-sizing: border-box;
+    width: 4ch;
+    height: 18px;
+    padding: 0 3px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    line-height: 16px;
+    text-align: right;
+    /* The spinner would take the room of the 2 digits. */
+    appearance: textfield;
+}
+
+.td-cap::-webkit-outer-spin-button,
+.td-cap::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+/* A control that cannot change yet reads quiet: with Persist off, or with uncapped on for the cap. */
+.td-gate input:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 .td-stop {

@@ -19,6 +19,7 @@ const PAGE = `<!doctype html>
     <head>
         <meta charset="utf-8" />
         <title>todos panel</title>
+        <link rel="stylesheet" href="/todos/style.css" />
         <script type="importmap">
             {
                 "imports": {
@@ -223,6 +224,8 @@ const served = new Map<string, { file: string; type: string }>([
     // index.js imports the overview module, as the app's folder serves it.
     ["/todos/overview.js", { file: join(folder, "todos", "overview.js"), type: "text/javascript" }],
     ["/todos/settings.js", { file: join(folder, "todos", "settings.js"), type: "text/javascript" }],
+    // The panel's own styles, so a test can read the layout it gives the controls.
+    ["/todos/style.css", { file: join(folder, "todos", "style.css"), type: "text/css" }],
     [
         "/vendor/preact.mjs",
         { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" },
@@ -379,28 +382,47 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
     const uncapped = page.locator(".td-gate input[type=checkbox]").nth(1);
     const cap = page.locator(".td-cap");
 
-    // Off at first: no Stop loop, no warning, and the cap is not adjustable.
+    // Off at first: no Stop loop, no warning, and cap and uncapped are not adjustable.
     assert.equal(await toggle.isChecked(), false);
     assert.equal(await cap.inputValue(), "5");
     assert.equal(await cap.isDisabled(), true);
+    assert.equal(await uncapped.isDisabled(), true);
     assert.equal(await page.locator(".td-stop").count(), 0);
     assert.equal(await page.locator(".td-warn").count(), 0);
 
-    // Turn it on: the route stores it, and Stop loop appears.
+    // The row reads as one line per label, the cap is a small right-aligned number, and the row starts where the
+    // Add field does.
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-gate-row span")!).whiteSpace),
+        "nowrap",
+    );
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".td-cap")!).textAlign), "right");
+    assert.ok(((await cap.boundingBox())?.width ?? 0) < 40, "the cap field stays compact");
+    const addBox = await page.locator(".td-add input").boundingBox();
+    const gateBox = await page.locator(".td-gate-row").first().boundingBox();
+    assert.ok(addBox && gateBox && Math.abs(addBox.x - gateBox.x) <= 1, "the gate row lines up with the Add field");
+
+    // Turn it on: the route stores it, Stop loop appears, and uncapped can now be changed.
     await toggle.check();
     await page.waitForSelector(".td-stop");
+    assert.equal(await uncapped.isDisabled(), false);
     assert.deepEqual(await page.evaluate(() => (window as any).__gate()), { on: true, cap: 5, uncapped: false });
 
-    // A new cap: the field sends the whole setting with this change.
-    await cap.fill("3");
+    // A new cap, the widest one: the field sends the whole setting with this change, and holds 2 digits.
+    await cap.fill("50");
     await cap.press("Enter");
-    await page.waitForFunction(() => (window as any).__gate()?.cap === 3);
+    await page.waitForFunction(() => (window as any).__gate()?.cap === 50);
     assert.deepEqual(await page.evaluate(() => (window as any).__gateWrites.at(-1)), {
         conversation: 7,
         on: true,
-        cap: 3,
+        cap: 50,
         uncapped: false,
     });
+
+    // A picture of the row with the widest cap, to read the field's width when TODOS_SHOTS is set.
+    if (shots) {
+        await page.screenshot({ path: join(shots, "7-gate-on.png") });
+    }
 
     // Uncapped: the warning shows, and the cap cannot be set.
     await uncapped.check();
@@ -409,12 +431,21 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
     assert.match((await page.textContent(".td-warn")) ?? "", /Uncapped: Pi continues/);
     assert.equal(await page.evaluate(() => (window as any).__gate()?.uncapped), true);
 
-    // Stop loop turns the gate off; the warning is for the uncapped setting, so it stays.
+    // Stop loop turns the gate off; uncapped is disabled again, and the warning is for the uncapped setting, so it
+    // stays.
     await page.click(".td-stop");
     await page.waitForFunction(() => (window as any).__gate()?.on === false);
     assert.equal(await toggle.isChecked(), false);
+    assert.equal(await uncapped.isDisabled(), true);
     assert.equal(await page.locator(".td-stop").count(), 0);
     assert.equal(await page.locator(".td-warn").count(), 1);
+
+    // A narrow width wraps the groups as whole rows: a label never breaks inside itself.
+    await page.setViewportSize({ width: 240, height: 640 });
+    assert.ok(
+        (await page.evaluate(() => document.querySelector(".td-gate-row span")!.getBoundingClientRect().height)) < 20,
+        "the Persist label stays on one line at a narrow width",
+    );
 
     assert.deepEqual(failures, []);
 
