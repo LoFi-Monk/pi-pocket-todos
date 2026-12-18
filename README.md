@@ -47,10 +47,15 @@ It reads no file, no secret, and no session content, starts no process, and uses
 ## Check it
 
 ```sh
-npm run check   # the tool, the routes, and the words it refuses
+npm run check      # the tool, the routes, and the words it refuses: fast, no browser
+npm run check:ui   # the panel in headless Chromium: tick, add, delete, Clear done
 ```
 
-The panel check is manual for now: open it in Pi Pocket and use it. A Chromium test for the panel is planned (card 10).
+`check:ui` needs the Playwright package and its Chromium (`npm i -D playwright`, then `npx playwright install chromium`). It starts a small server, loads the panel with a fake `pocket`, and drives its DOM. Set `TODOS_SHOTS` to a folder to keep a screenshot of each step:
+
+```sh
+TODOS_SHOTS=.scratch/shots npm run check:ui
+```
 
 ## Publish it
 

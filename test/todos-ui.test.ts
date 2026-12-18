@@ -1,0 +1,307 @@
+// The panel in a real browser: the module loads in headless Chromium with a fake `pocket`, and the test drives its
+// DOM - tick a task, add one, delete one, Clear done - and reads the status line's count after each step.
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { after, before, it } from "node:test";
+
+import { chromium, type Browser, type Page } from "playwright";
+
+// The install that holds preact and htm, found the same way the other tests find the app's packages.
+import { pocketRoot } from "../scripts/pocket-resolve.mjs";
+
+// The page: an import map for the 2 packages the app gives a module, and a fake `pocket` with the parts that
+// todos/index.js uses. It has no backtick and no dollar-brace, so this template string holds it as it is.
+const PAGE = `<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>todos panel</title>
+        <script type="importmap">
+            {
+                "imports": {
+                    "preact": "/vendor/preact.mjs",
+                    "preact/hooks": "/vendor/hooks.mjs",
+                    "htm": "/vendor/htm.mjs"
+                }
+            }
+        </script>
+    </head>
+    <body>
+        <div id="panel"></div>
+        <script type="module">
+            import { h, render } from "preact";
+            import { useEffect, useState } from "preact/hooks";
+            import htm from "htm";
+            import setup from "/todos/index.js";
+
+            const html = htm.bind(h);
+
+            // The routes' memory: one list and one revision for each session. Each answer is a copy, as JSON gives.
+            const lists = new Map([
+                [
+                    7,
+                    {
+                        items: [
+                            { text: "write the test", status: "pending" },
+                            { text: "read the panel", status: "done" },
+                            { text: "ship it", status: "active" },
+                        ],
+                        rev: 0,
+                    },
+                ],
+            ]);
+            const writes = [];
+            const styles = [];
+            const toolCalls = [];
+            const handlers = new Map();
+            const conversationListeners = [];
+            const conversation = 7;
+            let statusItem = null;
+            let panelState = null;
+
+            const fail = (message, status) => Object.assign(new Error(message), { status });
+            const copy = (stored) => ({
+                items: stored.items.map((task) => ({ ...task })),
+                rev: stored.rev,
+            });
+
+            // The 2 routes, with their contract: items and rev in each answer, and 409 for a stale revision.
+            async function api(path, body) {
+                const id = path.startsWith("tasks/") ? Number(path.slice("tasks/".length)) : NaN;
+
+                if (!Number.isInteger(id)) {
+                    throw fail("No such route: " + path, 404);
+                }
+
+                const stored = lists.get(id) ?? { items: [], rev: 0 };
+                lists.set(id, stored);
+
+                if (body === undefined) {
+                    return copy(stored);
+                }
+
+                writes.push({ conversation: id, items: body.items, rev: body.rev });
+
+                if (body.rev !== stored.rev) {
+                    throw fail(
+                        "The list changed since you read it; set the whole list again from this one.",
+                        409,
+                    );
+                }
+
+                stored.items = body.items;
+                stored.rev += 1;
+
+                return copy(stored);
+            }
+
+            function status(spec) {
+                const record = { ...spec };
+                statusItem = record;
+                window.__status = record;
+
+                return {
+                    update(patch) {
+                        Object.assign(record, patch);
+                    },
+                    remove() {
+                        if (statusItem === record) statusItem = null;
+                        if (window.__status === record) window.__status = null;
+                    },
+                };
+            }
+
+            function panel(spec) {
+                panelState = { spec, badge: undefined, removed: false };
+                window.__panel = panelState;
+
+                return {
+                    update(patch) {
+                        Object.assign(panelState, patch);
+                    },
+                    remove() {
+                        panelState.removed = true;
+                    },
+                };
+            }
+
+            const pocket = {
+                html,
+                useEffect,
+                useState,
+                Loader: () => h("span", { class: "loader" }, "loading"),
+                style: (path) => {
+                    styles.push(path);
+                },
+                panel,
+                status,
+                on: (name, handler) => {
+                    handlers.set(name, handler);
+                },
+                onConversation: (listener) => {
+                    conversationListeners.push(listener);
+                    listener(conversation);
+                },
+                toolCall: (spec) => {
+                    toolCalls.push(spec);
+                },
+                page: (spec) => {
+                    toolCalls.push(spec);
+                    return { update() {}, remove() {} };
+                },
+                rail: (spec) => {
+                    toolCalls.push(spec);
+                    return { update() {}, remove() {} };
+                },
+                api,
+                conversationId: () => conversation,
+            };
+
+            setup(pocket);
+            render(h(panelState.spec.component, {}), document.getElementById("panel"));
+
+            // What the test reads and does from outside the page.
+            window.__writes = writes;
+            window.__styles = styles;
+            window.__toolCalls = toolCalls;
+            window.__list = () => lists.get(7);
+            window.__bump = () => {
+                lists.get(7).rev += 1;
+            };
+        </script>
+    </body>
+</html>
+`;
+
+// The folder with the panel, and the Playwright module and hooks, as the browser imports them.
+const folder = join(import.meta.dirname, "..");
+const served = new Map<string, { file: string; type: string }>([
+    ["/todos/index.js", { file: join(folder, "todos", "index.js"), type: "text/javascript" }],
+    ["/vendor/preact.mjs", { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" }],
+    ["/vendor/hooks.mjs", { file: join(pocketRoot, "node_modules", "preact", "hooks", "dist", "hooks.mjs"), type: "text/javascript" }],
+    ["/vendor/htm.mjs", { file: join(pocketRoot, "node_modules", "htm", "dist", "htm.mjs"), type: "text/javascript" }],
+]);
+
+const shots = process.env.TODOS_SHOTS;
+
+let server: Server;
+let browser: Browser | undefined;
+let base = "";
+
+before(async () => {
+    server = createServer((request, response) => {
+        const url = request.url ?? "/";
+
+        if (url === "/") {
+            response.writeHead(200, { "content-type": "text/html" });
+            response.end(PAGE);
+
+            return;
+        }
+
+        const found = served.get(url);
+
+        if (!found) {
+            response.writeHead(404);
+            response.end("not found");
+
+            return;
+        }
+
+        response.writeHead(200, { "content-type": found.type });
+        response.end(readFileSync(found.file));
+    });
+
+    // Port 0: the system gives a free port, so 2 runs never collide.
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/";
+
+    browser = await chromium.launch();
+
+    if (shots) {
+        mkdirSync(shots, { recursive: true });
+    }
+});
+
+after(async () => {
+    await browser?.close();
+    server?.close();
+});
+
+it("ticks, adds, deletes, clears done, and shows a refused stale write", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    const statusText = () => page.evaluate(() => (window as any).__status?.text ?? null);
+    const badge = () => page.evaluate(() => (window as any).__panel?.badge ?? null);
+    const texts = () => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
+
+    const shot = async (name: string) => {
+        if (shots) {
+            await page.screenshot({ path: join(shots, name + ".png") });
+        }
+    };
+
+    // The first list: 1 done of 3, so the badge shows the 2 that are left.
+    assert.equal(await statusText(), "1/3");
+    assert.equal(await badge(), 2);
+    await shot("1-list");
+
+    // Tick the first task.
+    await page.click(".td-task:nth-child(1) .td-check");
+    await page.waitForFunction(() => (window as any).__status?.text === "2/3");
+    assert.equal(await page.getAttribute(".td-task:nth-child(1)", "class"), "td-task td-done");
+    assert.equal(await page.getAttribute(".td-task:nth-child(1) .td-check", "aria-pressed"), "true");
+    await shot("2-ticked");
+
+    // Add one: 2 done of 4.
+    await page.fill(".td-add input", "new task");
+    await page.click(".td-add button");
+    await page.waitForFunction(() => (window as any).__status?.text === "2/4");
+    assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it", "new task"]);
+    await shot("3-added");
+
+    // Delete the new one: back to 2 of 3.
+    await page.click(".td-task:nth-child(4) .td-drop");
+    await page.waitForFunction(() => (window as any).__status?.text === "2/3");
+    assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it"]);
+    await shot("4-deleted");
+
+    // Clear done takes away the 2 done tasks, and its button goes with them.
+    await page.click(".td-link");
+    await page.waitForFunction(() => (window as any).__status?.text === "0/1");
+    assert.deepEqual(await texts(), ["ship it"]);
+    assert.equal(await page.locator(".td-link").count(), 0);
+    await shot("5-cleared");
+
+    // Each write carried the revision it read, so the routes took all 4 in a row.
+    assert.deepEqual(
+        await page.evaluate(() => (window as any).__writes.map((write: { rev: number }) => write.rev)),
+        [0, 1, 2, 3],
+    );
+    assert.deepEqual(await page.evaluate(() => (window as any).__list()), {
+        items: [{ text: "ship it", status: "active" }],
+        rev: 4,
+    });
+
+    // Another tab writes first: this tab's next write is stale, and the panel shows the live list and the reason.
+    await page.evaluate(() => (window as any).__bump());
+    await page.click(".td-task:nth-child(1) .td-check");
+    await page.waitForSelector(".td-error");
+    assert.match((await page.textContent(".td-error")) ?? "", /The list changed since you read it/);
+    assert.equal(await statusText(), "0/1");
+    assert.deepEqual(await texts(), ["ship it"]);
+    await shot("6-stale");
+
+    // A throw in the panel would show here, not as a silent missing row.
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});

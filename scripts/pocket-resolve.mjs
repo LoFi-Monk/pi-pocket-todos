@@ -27,6 +27,9 @@ if (!root) {
     throw new Error("Cannot find the Pi Pocket install. Set PI_POCKET_HOME to its folder.");
 }
 
+// The UI test serves preact and htm from the install to the browser, so it needs the folder itself.
+export const pocketRoot = root;
+
 // A file inside the app: the default resolver walks up from it and finds the app's own node_modules.
 const inside = pathToFileURL(path.join(root, "index.js")).href;
 const compat = new URL("./pi-ai-compat.mjs", import.meta.url).href;
