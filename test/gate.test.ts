@@ -1,5 +1,5 @@
-// The Work until done gate, without a browser: the decision on its own, then the generation hook over a fake API
-// that keeps the documents and the run's memo in memory, and the 2 routes over a fake web host.
+// The Work until done gate, without a browser: the decision on its own, then the generation hook and the step task
+// it asks for, over a fake API that keeps the documents in memory, and the 2 routes over a fake web host.
 import assert from "node:assert/strict";
 import { describe as group, it } from "node:test";
 
@@ -8,8 +8,8 @@ import { GenerationTask, LiveDoc } from "@earendil-works/pi-durable";
 import createTodos from "../todos.ts";
 import { Tasks } from "../todos/core.ts";
 import type { Task } from "../todos/core.ts";
-import { cleanGate, continueMessage, DEFAULT_CAP, gateOf, GateDoc, nextStep, RING, RUN_MEMO } from "../todos/gate.ts";
-import type { GateState, RunState, Step } from "../todos/gate.ts";
+import { cleanGate, continueMessage, DEFAULT_CAP, gateOf, GateDoc, nextStep, RING } from "../todos/gate.ts";
+import type { GateState, RunState, StoredGate } from "../todos/gate.ts";
 
 // The conversations and tasks are branded numbers at run time: plain numbers stand in for them.
 const id = (value: number) => value as never;
@@ -17,32 +17,39 @@ const id = (value: number) => value as never;
 type Route = (request: unknown) => Promise<unknown>;
 
 type Options = {
-    gate?: GateState;
+    gate?: StoredGate;
     list?: Task[];
     answer?: number;
     held?: string;
     entries?: Map<number, unknown>;
 };
 
-// A web host and a hook API as the extension uses them: documents by kind and session, the run's memo, the
-// tool result entries, and the routes it registered. The real snapshot, commit and memo read the app's documents.
+// What a hook asked for: the task, and its input.
+type Asked = { task: { definition: { phases: Record<string, unknown> } }; input: unknown };
+
+// A web host and a task runtime as the extension uses them: documents by kind and session, the run's memo, the
+// tool result entries, and the routes it registered. The real snapshot and commit read the app's documents.
 function fakeWeb(options: Options = {}) {
     const docs = new Map<string, unknown>();
     const key = (kind: string, conversation = 7) => `${kind}:${conversation}`;
 
     if (options.gate !== undefined) {
-        docs.set(key(GateDoc.definition.kind), options.gate);
+        docs.set(key(GateDoc.definition.kind), { ...options.gate });
     }
 
     if (options.list !== undefined) {
         docs.set(key(Tasks.definition.kind), { items: options.list, rev: 0 });
     }
 
-    docs.set(key(LiveDoc.definition.kind), { run: { yield: { answer: options.answer ?? 42, tasks: [] } } });
+    const setLive = (answer: number, taskId = 1) =>
+        docs.set(key(LiveDoc.definition.kind), { run: { taskId, yield: { answer, tasks: [] } } });
+
+    setLive(options.answer ?? 42);
 
     const memos = new Map<string, unknown>();
     const routes = new Map<string, Route>();
     const entries = options.entries ?? new Map<number, unknown>();
+    let outcome: unknown;
 
     const web = {
         client() {},
@@ -55,21 +62,60 @@ function fakeWeb(options: Options = {}) {
         },
     };
 
+    const snapshot = async (token: { definition: { kind: string } }) => docs.get(key(token.definition.kind));
+
     const api = {
         conversationId: id(7),
         taskId: id(1),
-        snapshot: async (token: { definition: { kind: string } }) => docs.get(key(token.definition.kind)),
+        snapshot,
+        // The real memo is first-write-wins: a second write to a name keeps the first value (TaskRuntime.memo).
         memo: async (name: string, valueOrContext: unknown, maybeContext?: unknown) => {
-            // (name, context) reads; (name, value, context) writes.
             if (maybeContext === undefined) {
                 return memos.get(name);
             }
 
-            memos.set(name, valueOrContext);
+            const winner = memos.has(name) ? memos.get(name) : valueOrContext;
 
-            return valueOrContext;
+            memos.set(name, winner);
+
+            return winner;
         },
         entry: async (_token: unknown, entryId: number) => entries.get(entryId),
+    };
+
+    const context = (aborted = false) => ({ abortSignal: { aborted } });
+
+    const runtime = () => ({
+        conversationId: id(7),
+        taskId: id(1),
+        snapshot,
+        entry: api.entry,
+        commit: async (change: (tx: unknown, current: unknown) => Promise<unknown>) => {
+            const tx = {
+                doc: async (token: { definition: { kind: string; initial: () => unknown } }) => {
+                    const address = key(token.definition.kind);
+
+                    if (!docs.has(address)) {
+                        docs.set(address, token.definition.initial());
+                    }
+
+                    return docs.get(address);
+                },
+            };
+
+            outcome = await change(tx, {});
+        },
+    });
+
+    // Run the step task that a hook asked for, as the harness would: its phase, with the runtime.
+    const runStep = async (asked: Asked) => {
+        const phase = asked.task.definition.phases.decide as (
+            task: unknown,
+            runtime: unknown,
+            context: unknown,
+        ) => Promise<void>;
+
+        await phase({ input: asked.input }, runtime(), context());
     };
 
     const host = { heldBack: () => options.held };
@@ -79,8 +125,6 @@ function fakeWeb(options: Options = {}) {
         onYield: (answer: unknown, api: unknown, context: unknown) => Promise<unknown>;
         afterTools: (assistant: unknown, results: number[], api: unknown, context: unknown) => Promise<unknown>;
     };
-
-    const context = (aborted = false) => ({ abortSignal: { aborted } });
 
     const request = (conversation: number, extra: Record<string, unknown> = {}) => ({
         params: { conversation: String(conversation) },
@@ -102,21 +146,31 @@ function fakeWeb(options: Options = {}) {
         ...extra,
     });
 
-    return { docs, memos, routes, entries, api, handlers, context, request, extension, key };
+    return {
+        docs,
+        key,
+        routes,
+        entries,
+        api,
+        handlers,
+        context,
+        request,
+        extension,
+        setLive,
+        runStep,
+        outcome: () => outcome,
+    };
 }
 
 const ON: GateState = { on: true, cap: 5, uncapped: false };
 
-const step = (over: Partial<Step> = {}) =>
-    nextStep({
-        gate: ON,
-        state: { count: 0, answers: [] },
-        answer: "a1",
-        remaining: 2,
-        held: undefined,
-        aborted: false,
-        ...over,
-    });
+const run = (over: Partial<RunState> = {}): RunState => ({ task: "1", count: 0, answers: [], ...over });
+
+const step = (over: Partial<Parameters<typeof nextStep>[0]> = {}) =>
+    nextStep({ gate: ON, state: run(), answer: "a1", remaining: 2, ...over });
+
+/** The gate document that the fake stored. */
+const gateDoc = (fake: ReturnType<typeof fakeWeb>) => fake.docs.get(fake.key(GateDoc.definition.kind)) as StoredGate;
 
 group("the gate document", () => {
     it("is off, capped at 5, when nothing is stored", () => {
@@ -155,7 +209,7 @@ group("the gate's decision", () => {
         const result = step();
 
         assert.equal(result.go, true);
-        assert.deepEqual(result.state, { count: 1, answers: ["a1"] });
+        assert.deepEqual(result.state, { task: "1", count: 1, answers: ["a1"] });
     });
 
     it("counts a pending or an active task as remaining: the caller counts what is not done", () => {
@@ -164,12 +218,12 @@ group("the gate's decision", () => {
     });
 
     it("stops at the cap", () => {
-        assert.equal(step({ state: { count: 5, answers: [] } }).go, false);
-        assert.equal(step({ state: { count: 4, answers: [] } }).go, true);
+        assert.equal(step({ state: run({ count: 5 }) }).go, false);
+        assert.equal(step({ state: run({ count: 4 }) }).go, true);
     });
 
     it("ignores the cap when uncapped", () => {
-        assert.equal(step({ gate: { ...ON, uncapped: true }, state: { count: 99, answers: [] } }).go, true);
+        assert.equal(step({ gate: { ...ON, uncapped: true }, state: run({ count: 99 }) }).go, true);
     });
 
     it("stops when the gate is off", () => {
@@ -177,15 +231,7 @@ group("the gate's decision", () => {
     });
 
     it("stops when a plan-mode block disarmed the run", () => {
-        assert.equal(step({ state: { count: 0, answers: [], disarmed: true } }).go, false);
-    });
-
-    it("stops when the host holds the session back, such as a spend limit", () => {
-        assert.equal(step({ held: "The spend limit of this session is reached." }).go, false);
-    });
-
-    it("stops when the run is aborted", () => {
-        assert.equal(step({ aborted: true }).go, false);
+        assert.equal(step({ state: run({ disarmed: true }) }).go, false);
     });
 
     it("stops when the answer has no id, since a replay could not be told apart", () => {
@@ -204,7 +250,7 @@ group("the gate's decision", () => {
     });
 
     it("keeps the last 4 answers, so a 5th pushes the oldest out", () => {
-        let state: RunState = { count: 0, answers: [] };
+        let state = run();
 
         for (let index = 1; index <= 5; index += 1) {
             const result = step({ state, answer: `a${index}` });
@@ -229,64 +275,36 @@ group("the continue message", () => {
 });
 
 group("the generation hook", () => {
-    it("continues the run while tasks remain", async () => {
-        const { handlers, api, context } = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
-        const result = await handlers.onYield({}, api, context());
+    const asks = (result: unknown) => result as { kind?: string; tasks: Asked[] } | undefined;
 
-        assert.deepEqual(result, { kind: "continue", continue: continueMessage(1, ON) });
+    it("asks for a step while the gate is on", async () => {
+        const { handlers, api, context } = fakeWeb({ gate: ON });
+        const result = asks(await handlers.onYield({}, api, context()));
+
+        assert.equal(result?.kind, "tasks");
+        assert.equal(result?.tasks.length, 1);
+        assert.deepEqual(result?.tasks[0].input, {});
     });
 
-    it("does not continue when every task is done", async () => {
-        const { handlers, api, context } = fakeWeb({ gate: ON, list: [{ text: "one", status: "done" }] });
+    it("asks for nothing when the gate is off", async () => {
+        const { handlers, api, context } = fakeWeb({ gate: { ...ON, on: false } });
 
         assert.equal(await handlers.onYield({}, api, context()), undefined);
     });
 
-    it("does not continue when the gate is off", async () => {
-        const { handlers, api, context } = fakeWeb({
-            gate: { ...ON, on: false },
-            list: [{ text: "one", status: "pending" }],
-        });
+    it("asks for nothing when the host holds the session back", async () => {
+        const { handlers, api, context } = fakeWeb({ gate: ON, held: "The spend limit of this session is reached." });
 
         assert.equal(await handlers.onYield({}, api, context()), undefined);
     });
 
-    it("does not continue past the cap, and keeps the count in the run's memo", async () => {
-        const { handlers, api, context, docs, key } = fakeWeb({
-            gate: { ...ON, cap: 1 },
-            list: [{ text: "one", status: "pending" }],
-        });
-
-        assert.ok(await handlers.onYield({}, api, context()));
-        // The next answer, so the replay ring lets it through, and the cap stops it.
-        docs.set(key(LiveDoc.definition.kind), { run: { yield: { answer: 43, tasks: [] } } });
-        assert.equal(await handlers.onYield({}, api, context()), undefined);
-    });
-
-    it("does not continue twice for the same answer, also after the memo is read again", async () => {
-        const { handlers, api, context } = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
-
-        assert.ok(await handlers.onYield({}, api, context()));
-        assert.equal(await handlers.onYield({}, api, context()), undefined);
-    });
-
-    it("does not continue when the host holds the session back", async () => {
-        const { handlers, api, context } = fakeWeb({
-            gate: ON,
-            list: [{ text: "one", status: "pending" }],
-            held: "The spend limit of this session is reached.",
-        });
-
-        assert.equal(await handlers.onYield({}, api, context()), undefined);
-    });
-
-    it("does not continue when the run is aborted", async () => {
-        const { handlers, api, context } = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+    it("asks for nothing when the run is aborted", async () => {
+        const { handlers, api, context } = fakeWeb({ gate: ON });
 
         assert.equal(await handlers.onYield({}, api, context(true)), undefined);
     });
 
-    it("disarms the run when plan mode blocks a tool call, so the answer does not continue", async () => {
+    it("asks for a disarm step when plan mode blocks a tool call", async () => {
         const entries = new Map<number, unknown>([
             [
                 9,
@@ -304,19 +322,13 @@ group("the generation hook", () => {
                 },
             ],
         ]);
-        const { handlers, api, context, memos } = fakeWeb({
-            gate: ON,
-            list: [{ text: "one", status: "pending" }],
-            entries,
-        });
+        const { handlers, api, context } = fakeWeb({ gate: ON, entries });
+        const result = asks(await handlers.afterTools(1, [9], api, context()));
 
-        await handlers.afterTools(1, [9], api, context());
-
-        assert.deepEqual(memos.get(RUN_MEMO), { count: 0, answers: [], disarmed: true });
-        assert.equal(await handlers.onYield({}, api, context()), undefined);
+        assert.deepEqual(result?.tasks[0].input, { disarm: true });
     });
 
-    it("keeps the run armed when another hook blocks a call", async () => {
+    it("asks for nothing when another hook blocks a call", async () => {
         const entries = new Map<number, unknown>([
             [
                 9,
@@ -333,15 +345,124 @@ group("the generation hook", () => {
                 },
             ],
         ]);
-        const { handlers, api, context } = fakeWeb({
-            gate: ON,
-            list: [{ text: "one", status: "pending" }],
-            entries,
+        const { handlers, api, context } = fakeWeb({ gate: ON, entries });
+
+        assert.equal(await handlers.afterTools(1, [9], api, context()), undefined);
+    });
+});
+
+group("the step task", () => {
+    const ask = async (fake: ReturnType<typeof fakeWeb>) => {
+        const result = (await fake.handlers.onYield({}, fake.api, fake.context())) as {
+            tasks: Asked[];
+        };
+
+        return result.tasks[0];
+    };
+
+    it("continues while tasks remain, and stores the run state in the gate document", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+
+        await fake.runStep(await ask(fake));
+
+        assert.deepEqual(fake.outcome(), {
+            status: "terminal",
+            outcome: { status: "completed", result: { continue: continueMessage(1, ON) } },
         });
+        assert.deepEqual(gateDoc(fake).run, { task: "1", count: 1, answers: ["42"] });
+    });
 
-        await handlers.afterTools(1, [9], api, context());
+    it("counts past 1 and stops at the cap, so a later write lands", async () => {
+        const fake = fakeWeb({ gate: { ...ON, cap: 2 }, list: [{ text: "one", status: "pending" }] });
 
-        assert.ok(await handlers.onYield({}, api, context()));
+        await fake.runStep(await ask(fake));
+        fake.setLive(43);
+        await fake.runStep(await ask(fake));
+
+        assert.equal(gateDoc(fake).run?.count, 2);
+
+        fake.setLive(44);
+        await fake.runStep(await ask(fake));
+
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+        // The 3rd answer changed nothing: the cap stopped it before the ring.
+        assert.deepEqual(gateDoc(fake).run, { task: "1", count: 2, answers: ["43", "42"] });
+    });
+
+    it("ignores the cap when uncapped", async () => {
+        const fake = fakeWeb({ gate: { ...ON, cap: 1, uncapped: true }, list: [{ text: "one", status: "pending" }] });
+
+        await fake.runStep(await ask(fake));
+        fake.setLive(43);
+        await fake.runStep(await ask(fake));
+
+        assert.equal(gateDoc(fake).run?.count, 2);
+    });
+
+    it("does not continue when every task is done", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "done" }] });
+
+        await fake.runStep(await ask(fake));
+
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+        assert.equal(gateDoc(fake).run, undefined);
+    });
+
+    it("does not continue twice for the same answer", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+
+        await fake.runStep(await ask(fake));
+        await fake.runStep(await ask(fake));
+
+        assert.equal(gateDoc(fake).run?.count, 1);
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+    });
+
+    it("starts a new count for a new run", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+
+        await fake.runStep(await ask(fake));
+        // Another run: a new generation task, so the stored count is not its own.
+        fake.setLive(43, 2);
+        await fake.runStep(await ask(fake));
+
+        assert.deepEqual(gateDoc(fake).run, { task: "2", count: 1, answers: ["43"] });
+    });
+
+    it("disarms the run after a continuation, when plan mode blocks a tool call", async () => {
+        const entries = new Map<number, unknown>([
+            [
+                9,
+                {
+                    data: {
+                        diagnostics: [
+                            {
+                                severity: "error",
+                                code: "blocked",
+                                message: "Tool call blocked: Plan mode is on: The todo_write tool can change things.",
+                            },
+                        ],
+                    },
+                },
+            ],
+        ]);
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }], entries });
+
+        // The count first moves to 1.
+        await fake.runStep(await ask(fake));
+        assert.equal(gateDoc(fake).run?.count, 1);
+
+        const disarm = (await fake.handlers.afterTools(1, [9], fake.api, fake.context())) as { tasks: Asked[] };
+        await fake.runStep(disarm.tasks[0]);
+
+        assert.equal(gateDoc(fake).run?.disarmed, true);
+
+        // Then the next answer does not continue, though the ring would let it.
+        fake.setLive(43);
+        await fake.runStep(await ask(fake));
+
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+        assert.equal(gateDoc(fake).run?.count, 1);
     });
 });
 
@@ -362,6 +483,19 @@ group("the gate routes", () => {
 
         assert.deepEqual(await routes.get("POST tasks/:conversation/gate")!(request(7, { body: next })), next);
         assert.deepEqual(await routes.get("GET tasks/:conversation/gate")!(request(7)), next);
+    });
+
+    it("keeps the run state when the panel writes the settings", async () => {
+        const runState = { task: "1", count: 2, answers: ["42", "41"] };
+        const { routes, request, docs, key } = fakeWeb({ gate: { ...ON, run: runState } });
+
+        await routes.get("POST tasks/:conversation/gate")!(
+            request(7, { body: { on: false, cap: 7, uncapped: false } }),
+        );
+
+        const stored = docs.get(key(GateDoc.definition.kind)) as StoredGate;
+        assert.deepEqual(stored.run, runState);
+        assert.equal(stored.cap, 7);
     });
 
     it("keeps each session's gate apart", async () => {
