@@ -1,4 +1,4 @@
-# Tasks
+# Tasks (LoFi fork)
 
 Author: Pierre Marrec. MIT license.
 

@@ -1,7 +1,7 @@
 /**
- * Tasks: a task list for each session that Pi keeps with a todo_write tool, and that people see and change in a panel
- * beside the conversation. It uses only this module's documents and public Pi Pocket APIs: no outside files, secrets,
- * processes, or network services.
+ * Tasks (LoFi fork): a task list for each session that Pi keeps with a todo_write tool, and that people see
+ * and change in a panel beside the conversation. It uses only this module's documents and public Pi Pocket
+ * APIs: no outside files, secrets, processes, or network services.
  */
 import { Type } from "@earendil-works/pi-ai";
 import { defineDoc, defineExtension, defineTool, section } from "@earendil-works/pi-durable";
