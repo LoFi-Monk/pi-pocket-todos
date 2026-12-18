@@ -35,4 +35,4 @@ A path is relative to this file's folder, or starts at `~`, the owner's home fol
 
 ## Install
 
-`scripts/install.mjs` copies `todos.ts` and `todos/` to `~/.pi-pocket/extensions`, moves `todos.gallery.json` to `.bak` on the first install, and restarts the app. It is planned, not written yet (card 8).
+`npm run install:ext` runs `scripts/install.mjs`. It copies `todos.ts` and `todos/` to `~/.pi-pocket/extensions` (a `--dest <dir>` argument, or `PI_POCKET_EXTENSIONS` when set, overrides the folder), and on the first install it moves `todos.gallery.json` to `.bak`, so the gallery stops managing the old entry. It does not restart the app: the restart after it is owner-supervised.
