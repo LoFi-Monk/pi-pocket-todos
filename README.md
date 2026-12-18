@@ -47,7 +47,7 @@ It reads no file, no secret, and no session content, starts no process, and uses
 ## Check it
 
 ```sh
-npm run check      # the unit tests: the tool, the routes, and the words it refuses
+npm run check      # the typecheck, then the unit tests: the tool, the routes, and the words it refuses
 npm run check:ui   # the panel in headless Chromium: tick, add, delete, Clear done
 ```
 

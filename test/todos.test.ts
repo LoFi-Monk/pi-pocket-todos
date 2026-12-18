@@ -52,8 +52,9 @@ function fakeWeb() {
                 doc: async () => ({
                     get items() { return stored.items; },
                     set items(value: Task[]) { stored.items = value; },
-                    get rev() { return stored.rev ?? 0; },
-                    set rev(value: number) { stored.rev = value; },
+                    get rev() { return stored.rev; },
+                    // The fake keeps the stored shape, so an absent revision stays absent until a write adds it.
+                    set rev(value: number | undefined) { stored.rev = value; },
                 }),
             });
         },
@@ -183,19 +184,25 @@ group("the todo_write tool", () => {
         await routes.get("POST tasks/:conversation")!(request(7, { body: { items: edited, rev: 0 } }));
 
         // Pi still holds revision 0, and its own list.
-        const result = (await toolOf(extension).execute(
+        const result = await toolOf(extension).execute(
             { tasks: [{ text: "from Pi", status: "active" }], rev: 0 },
             { conversationId: id(7), commit: request(7).commit } as never,
             {} as never,
-        )) as unknown as { output: { text: string }[]; details: { items: Task[]; rev: number } };
+        );
+
+        // A park has a kind; this call returns a result, so the fields below are the result's.
+        if (result.kind !== undefined) {
+            throw new Error("the tool parked");
+        }
 
         // The write is refused, so the panel's edit is still the stored list.
         assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: edited, rev: 1 });
         // The tool result holds the live list and its revision, and the words that tell Pi what to do.
         assert.deepEqual(result.details, { items: edited, rev: 1 });
-        assert.match(result.output[0].text, /The list changed since you read it; set the whole list again from this one\./);
-        assert.match(result.output[0].text, /from the panel/);
-        assert.match(result.output[0].text, /List revision: 1\./);
+        const text = (result.output ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+        assert.match(text, /The list changed since you read it; set the whole list again from this one\./);
+        assert.match(text, /from the panel/);
+        assert.match(text, /List revision: 1\./);
     });
 });
 

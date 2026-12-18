@@ -33,7 +33,8 @@ await writeFile(
             extends: "./tsconfig.json",
             compilerOptions: {
                 types: ["node"],
-                // Pi Pocket installs its packages' types here.
+                // Pi Pocket installs its packages' types here. Its @types/node is newer than the Node 24
+                // runtime, so an API can typecheck but not exist at run time.
                 typeRoots: [fromInstall("@types")],
                 // _pocket.d.ts is not in this repo: a relative import of it also looks in the shim folder.
                 rootDirs: [".", ".typecheck"],
