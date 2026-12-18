@@ -168,8 +168,15 @@ const PAGE = `<!doctype html>
             window.__styles = styles;
             window.__toolCalls = toolCalls;
             window.__list = () => lists.get(7);
-            window.__bump = () => {
-                lists.get(7).rev += 1;
+            // Another tab's write: a different list and a new revision, so a stale write is refused and the live list
+            // is not the one this tab drew.
+            window.__otherTab = () => {
+                const stored = lists.get(7);
+                stored.items = [
+                    { text: "written elsewhere", status: "pending" },
+                    { text: "and one done", status: "done" },
+                ];
+                stored.rev += 1;
             };
         </script>
     </body>
@@ -299,12 +306,12 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     });
 
     // Another tab writes first: this tab's next write is stale, and the panel shows the live list and the reason.
-    await page.evaluate(() => (window as any).__bump());
+    await page.evaluate(() => (window as any).__otherTab());
     await page.click(".td-task:nth-child(1) .td-check");
     await page.waitForSelector(".td-error");
     assert.match((await page.textContent(".td-error")) ?? "", /The list changed since you read it/);
-    assert.equal(await statusText(), "0/1");
-    assert.deepEqual(await texts(), ["ship it"]);
+    assert.equal(await statusText(), "1/2");
+    assert.deepEqual(await texts(), ["written elsewhere", "and one done"]);
     await shot("6-stale");
 
     // A throw in the panel would show here, not as a silent missing row.
