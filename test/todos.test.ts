@@ -55,9 +55,9 @@ function fakeWeb() {
         ...extra,
     });
 
-    createTodos({}, web as never);
+    const extension = createTodos({}, web as never);
 
-    return { lists, routes, sent, clients, request };
+    return { lists, routes, sent, clients, request, extension };
 }
 
 group("cleanTasks", () => {
@@ -117,6 +117,35 @@ group("describe", () => {
             { text: "three", status: "pending" },
         ];
         assert.equal(describe(items), "3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three");
+    });
+});
+
+group("the todo_write tool", () => {
+    const toolOf = (extension: ReturnType<typeof fakeWeb>["extension"]) =>
+        extension.tools!.find((each) => each.name === "todo_write")!;
+
+    it("does not say it only reads: it writes the session's list", () => {
+        // Plan mode runs every tool that carries `readOnlyHint`, so a writing tool must not carry it.
+        const tool = toolOf(fakeWeb().extension) as { annotations?: { readOnlyHint?: boolean } };
+        assert.notEqual(tool.annotations?.readOnlyHint, true);
+    });
+
+    it("says its description sets the whole list", () => {
+        assert.match(toolOf(fakeWeb().extension).description, /whole list/);
+    });
+
+    it("saves the list and returns it", async () => {
+        const { extension, lists, sent, request } = fakeWeb();
+        const items: Task[] = [{ text: "ship it", status: "active" }];
+        const result = await toolOf(extension).execute(
+            { tasks: items },
+            { conversationId: id(7), commit: request(7).commit } as never,
+            {} as never,
+        );
+
+        assert.deepEqual((result as { details: unknown }).details, { items });
+        assert.deepEqual(lists.get(7), items);
+        assert.deepEqual(sent, [{ name: "todos", data: { conversation: 7, items } }]);
     });
 });
 

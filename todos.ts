@@ -94,43 +94,40 @@ export default function createTodos(_host: unknown, web: Web) {
         web.send("todos", { conversation, items });
     };
 
-    const todoWrite = Object.assign(
-        defineTool({
-            name: "todo_write",
-            description:
-                "Set this session's task list: the whole list, in order, each task pending, active, or done. An empty list clears it. Use it for work of three steps or more.",
-            parameters: Type.Object({
-                tasks: Type.Array(
-                    Type.Object({
-                        text: Type.String({ description: "One task, in a few words" }),
-                        status: Type.Union([
-                            Type.Literal("pending"),
-                            Type.Literal("active"),
-                            Type.Literal("done"),
-                        ]),
-                    }),
-                    { description: "Every task, in order. It replaces the list." },
-                ),
-            }),
-            // It replaces the whole list, so a second run after a restart gives the same list.
-            replay: "safe",
-            execute: async (args, api, context) => {
-                const items = cleanTasks(args.tasks);
-
-                await api.commit(async (tx) => {
-                    (await tx.doc(Tasks, api.conversationId)).items = items;
-                }, context);
-                publish(api.conversationId, items);
-
-                return {
-                    output: [{ type: "text" as const, text: describe(items) }],
-                    details: { items },
-                };
-            },
+    // No `readOnlyHint`: this tool writes the session's list, and plan mode runs every tool that claims it only reads.
+    const todoWrite = defineTool({
+        name: "todo_write",
+        description:
+            "Set this session's task list: the whole list, in order, each task pending, active, or done. An empty list clears it. Use it for work of three steps or more.",
+        parameters: Type.Object({
+            tasks: Type.Array(
+                Type.Object({
+                    text: Type.String({ description: "One task, in a few words" }),
+                    status: Type.Union([
+                        Type.Literal("pending"),
+                        Type.Literal("active"),
+                        Type.Literal("done"),
+                    ]),
+                }),
+                { description: "Every task, in order. It replaces the list." },
+            ),
         }),
-        // It changes this session's list only, as context management does: Pi may plan with it.
-        { annotations: { readOnlyHint: true } },
-    );
+        // It replaces the whole list, so a second run after a restart gives the same list.
+        replay: "safe",
+        execute: async (args, api, context) => {
+            const items = cleanTasks(args.tasks);
+
+            await api.commit(async (tx) => {
+                (await tx.doc(Tasks, api.conversationId)).items = items;
+            }, context);
+            publish(api.conversationId, items);
+
+            return {
+                output: [{ type: "text" as const, text: describe(items) }],
+                details: { items },
+            };
+        },
+    });
 
     /** The session that a route names, when this person can see it. */
     const sessionOf = (request: WebRequest): ConversationId => {
