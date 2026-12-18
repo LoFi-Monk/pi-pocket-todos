@@ -1,0 +1,178 @@
+// Tasks settings: the gear, the settings sheet, and the settings of the session that the tab shows. index.js and
+// overview.js each call setupSettings(pocket); the first call adds the sheet and the event listener, and the second
+// shares them. A change from the server reaches every open tab through the `todos-settings` event.
+
+/**
+ * Lucide `settings`: a gear. The app's own icon list has no gear (`sliders` is another icon), so it is drawn here as
+ * a 24×24 stroked path, as the app's icons are.
+ */
+export const GEAR =
+    "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z";
+
+/** The server's defaults, for the first drawing before the route answers, and after it fails. */
+const DEFAULTS = { gate: true, overview: true, cap: 5, uncapped: false };
+
+/** One setup for each `pocket`: the panel and the overview are 1 browser module, and it shares it. */
+const setups = new WeakMap();
+
+/**
+ * Sets the settings up once for a `pocket`, and answers what the panel and the overview share: `subscribe` for a
+ * drawing, `current` for the value now, and `open` for the gear.
+ */
+export default function setupSettings(pocket) {
+    if (setups.has(pocket)) {
+        return setups.get(pocket);
+    }
+
+    const { html, useEffect, useState } = pocket;
+
+    /** The session the value is for, its settings, and what went wrong. */
+    let value = { conversation: null, ...DEFAULTS, error: null };
+    /** What the panel's, the overview's, and the sheet's drawings listen to. */
+    const listeners = new Set();
+
+    const publish = (conversation, settings, error = null) => {
+        value = { conversation, ...DEFAULTS, ...settings, error };
+
+        for (const listener of listeners) {
+            listener(value);
+        }
+    };
+
+    const subscribe = (listener) => {
+        listeners.add(listener);
+
+        return () => listeners.delete(listener);
+    };
+
+    /**
+     * The sheet: the 2 features and the start of a gate run. Each change sends the whole setting, as the gate's
+     * controls do, and the answer redraws every open tab of the session.
+     */
+    function SettingsSheet() {
+        const [state, setState] = useState(value);
+
+        useEffect(() => {
+            setState(value);
+
+            return subscribe(setState);
+        }, []);
+
+        const save = (patch) => {
+            const conversation = pocket.conversationId();
+
+            if (conversation === null) {
+                return;
+            }
+
+            const next = {
+                gate: state.gate,
+                overview: state.overview,
+                cap: state.cap,
+                uncapped: state.uncapped,
+                ...patch,
+            };
+
+            pocket.api(`task-settings/${conversation}`, next).then(
+                (answer) => publish(conversation, answer),
+                (failure) => setState({ ...state, error: failure.message }),
+            );
+        };
+
+        return html`<div class="td-settings">
+            <label class="td-setting">
+                <span>
+                    Work until done
+                    <span class="muted small">Show the gate and let it continue a run.</span>
+                </span>
+                <input
+                    class="td-setting-gate"
+                    type="checkbox"
+                    checked=${state.gate}
+                    onChange=${(event) => save({ gate: event.currentTarget.checked })}
+                />
+            </label>
+            <label class="td-setting">
+                <span>
+                    Task overview
+                    <span class="muted small">Show the overview page and its rail button.</span>
+                </span>
+                <input
+                    class="td-setting-overview"
+                    type="checkbox"
+                    checked=${state.overview}
+                    onChange=${(event) => save({ overview: event.currentTarget.checked })}
+                />
+            </label>
+            <label class="td-setting">
+                <span>
+                    Default cap
+                    <span class="muted small">What a gate run starts with, before its own cap changes it.</span>
+                </span>
+                <input
+                    class="td-setting-cap"
+                    type="number"
+                    min="1"
+                    max="50"
+                    value=${state.cap}
+                    onChange=${(event) => {
+                        const cap = Number(event.currentTarget.value);
+
+                        if (Number.isInteger(cap) && cap >= 1 && cap <= 50) {
+                            save({ cap });
+                        } else {
+                            // Not a cap the server would take: show the stored one again.
+                            event.currentTarget.value = String(state.cap);
+                        }
+                    }}
+                />
+            </label>
+            <label class="td-setting">
+                <span>
+                    Default uncapped
+                    <span class="muted small">A new gate run has no cap until the person changes it.</span>
+                </span>
+                <input
+                    class="td-setting-uncapped"
+                    type="checkbox"
+                    checked=${state.uncapped}
+                    onChange=${(event) => save({ uncapped: event.currentTarget.checked })}
+                />
+            </label>
+            ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
+        </div>`;
+    }
+
+    pocket.sheet({ id: "todos-settings", title: "Tasks settings", component: SettingsSheet, size: "form" });
+
+    // Another tab, or this one's route, saved: take the answer, so every drawing shows the same settings.
+    pocket.on("todos-settings", ({ conversation, settings }) => {
+        if (conversation === pocket.conversationId()) {
+            publish(conversation, settings);
+        }
+    });
+
+    // The settings of the session that the tab shows, at once and each time another one opens.
+    pocket.onConversation((conversation) => {
+        if (conversation === null) {
+            publish(null, DEFAULTS);
+
+            return;
+        }
+
+        pocket.api(`task-settings/${conversation}`).then(
+            (answer) => {
+                // The person may have opened another session while it loaded.
+                if (pocket.conversationId() === conversation) {
+                    publish(conversation, answer);
+                }
+            },
+            (failure) => publish(conversation, DEFAULTS, failure.message),
+        );
+    });
+
+    const api = { subscribe, current: () => value, open: () => pocket.openSheet("todos-settings") };
+    setups.set(pocket, api);
+
+    return api;
+}

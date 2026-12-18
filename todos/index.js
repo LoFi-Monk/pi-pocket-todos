@@ -3,6 +3,7 @@
 // it and calls its default export with `pocket`, the app's API for extensions (docs/extensions.md).
 
 import setupOverview from "./overview.js";
+import setupSettings, { GEAR } from "./settings.js";
 
 /** The version of `pocket` this module was written for: an older app does not load it. */
 export const pocketApi = 1;
@@ -14,6 +15,9 @@ export default function setup(pocket) {
     const { html, useEffect, useState, Loader } = pocket;
 
     pocket.style("style.css");
+
+    // The settings sheet, its gear, and the settings of the session that the tab shows: the overview shares them.
+    const settings = setupSettings(pocket);
 
     /**
      * The list of the session that the tab shows, with the revision a write must carry: one copy for the panel and
@@ -106,6 +110,7 @@ export default function setup(pocket) {
     function Tasks() {
         const [state, setState] = useState(shown);
         const [gateState, setGateState] = useState(gate);
+        const [settingsState, setSettingsState] = useState(settings.current());
         const [draft, setDraft] = useState("");
 
         useEffect(() => {
@@ -120,6 +125,12 @@ export default function setup(pocket) {
             gateListeners.add(setGateState);
 
             return () => gateListeners.delete(setGateState);
+        }, []);
+
+        useEffect(() => {
+            setSettingsState(settings.current());
+
+            return settings.subscribe(setSettingsState);
         }, []);
 
         /**
@@ -222,63 +233,81 @@ export default function setup(pocket) {
                               Clear done
                           </button>`
                 }
-            </div>
-            <div class="td-gate">
-                <label class="td-gate-row">
-                    <input
-                        type="checkbox"
-                        checked=${gateState.on}
-                        onChange=${(event) => writeGate({ on: event.currentTarget.checked })}
-                    />
-                    <span>Work until done</span>
-                </label>
-                <label class="td-gate-row">
-                    <span>cap</span>
-                    <input
-                        class="td-cap"
-                        type="number"
-                        min="1"
-                        max="50"
-                        value=${gateState.cap}
-                        disabled=${!gateState.on || gateState.uncapped}
-                        onChange=${(event) => {
-                            const cap = Number(event.currentTarget.value);
-
-                            if (Number.isInteger(cap) && cap >= 1 && cap <= 50) {
-                                writeGate({ cap });
-                            } else {
-                                // Not a cap the server would take: show the stored one again.
-                                event.currentTarget.value = String(gate.cap);
-                            }
-                        }}
-                    />
-                </label>
-                <label class="td-gate-row">
-                    <input
-                        type="checkbox"
-                        checked=${gateState.uncapped}
-                        disabled=${!gateState.on}
-                        onChange=${(event) => writeGate({ uncapped: event.currentTarget.checked })}
-                    />
-                    <span>uncapped</span>
-                </label>
-                ${
-                    gateState.on
-                        ? html`<button class="td-link td-stop" onClick=${() => writeGate({ on: false })}>
-                              Stop loop
-                          </button>`
-                        : null
-                }
+                <button
+                    class="td-gear"
+                    type="button"
+                    aria-label="Tasks settings"
+                    title="Tasks settings"
+                    onClick=${() => settings.open()}
+                >
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d=${GEAR} /></svg>
+                </button>
             </div>
             ${
-                gateState.uncapped
-                    ? html`<p class="td-warn small" role="status">
-                          Uncapped: Pi continues after each answer while tasks remain, with no limit. Stop it with Stop
-                          loop, or the app's Stop.
-                      </p>`
+                // The gate feature off hides its controls: the hook does not arm or continue, so they would lie.
+                settingsState.gate
+                    ? html`<div class="td-gate">
+                              <label class="td-gate-row">
+                                  <input
+                                      type="checkbox"
+                                      checked=${gateState.on}
+                                      onChange=${(event) => writeGate({ on: event.currentTarget.checked })}
+                                  />
+                                  <span>Work until done</span>
+                              </label>
+                              <label class="td-gate-row">
+                                  <span>cap</span>
+                                  <input
+                                      class="td-cap"
+                                      type="number"
+                                      min="1"
+                                      max="50"
+                                      value=${gateState.cap}
+                                      disabled=${!gateState.on || gateState.uncapped}
+                                      onChange=${(event) => {
+                                          const cap = Number(event.currentTarget.value);
+
+                                          if (Number.isInteger(cap) && cap >= 1 && cap <= 50) {
+                                              writeGate({ cap });
+                                          } else {
+                                              // Not a cap the server would take: show the stored one again.
+                                              event.currentTarget.value = String(gate.cap);
+                                          }
+                                      }}
+                                  />
+                              </label>
+                              <label class="td-gate-row">
+                                  <input
+                                      type="checkbox"
+                                      checked=${gateState.uncapped}
+                                      disabled=${!gateState.on}
+                                      onChange=${(event) => writeGate({ uncapped: event.currentTarget.checked })}
+                                  />
+                                  <span>uncapped</span>
+                              </label>
+                              ${
+                                  gateState.on
+                                      ? html`<button class="td-link td-stop" onClick=${() => writeGate({ on: false })}>
+                                            Stop loop
+                                        </button>`
+                                      : null
+                              }
+                          </div>
+                          ${
+                              gateState.uncapped
+                                  ? html`<p class="td-warn small" role="status">
+                                        Uncapped: Pi continues after each answer while tasks remain, with no limit. Stop
+                                        it with Stop loop, or the app's Stop.
+                                    </p>`
+                                  : null
+                          }
+                          ${
+                              gateState.error === null
+                                  ? null
+                                  : html`<p class="td-error small" role="alert">${gateState.error}</p>`
+                          }`
                     : null
             }
-            ${gateState.error === null ? null : html`<p class="td-error small" role="alert">${gateState.error}</p>`}
             ${
                 state.items.length === 0
                     ? html`<p class="muted small">

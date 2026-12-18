@@ -224,12 +224,13 @@ group("the todos section", () => {
     const revision = (rev: number) => `Current revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.`;
 
     // The section's input as Pi Pocket gives it, and what it asked the document reader for. Each read answers
-    // for its own kind: the list, or the gate when one is given.
+    // for its own kind: the list, the settings, or the gate when one is given.
     const render = async (
         lists: Map<number, Stored> = new Map(),
         conversation = 7,
         context = {},
         gate?: { on: boolean; cap: number; uncapped: boolean },
+        settings?: { gate: boolean; overview: boolean; cap: number; uncapped: boolean },
     ) => {
         const calls: unknown[][] = [];
         const input = {
@@ -239,7 +240,15 @@ group("the todos section", () => {
                     calls.push(args);
                     const kind = (args[0] as { definition: { kind: string } }).definition.kind;
 
-                    return kind === "x.todos.gate" ? gate : lists.get(conversation);
+                    if (kind === "x.todos.gate") {
+                        return gate;
+                    }
+
+                    if (kind === "x.todos.settings") {
+                        return settings;
+                    }
+
+                    return lists.get(conversation);
                 },
             },
         };
@@ -299,10 +308,10 @@ group("the todos section", () => {
 
         assert.equal(first.text, `${GUIDE}\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\n${revision(0)}`);
         // It reads this module's documents, for the session that asks, with the context of the request.
-        assert.equal(first.calls.length, 2);
+        assert.equal(first.calls.length, 3);
         assert.deepEqual(
             first.calls.map((call) => (call[0] as { definition: { kind: string } }).definition.kind),
-            ["x.todos.list", "x.todos.gate"],
+            ["x.todos.list", "x.todos.settings", "x.todos.gate"],
         );
         assert.equal(first.calls[0][1], 7);
         assert.equal(first.calls[0][2], context);
@@ -334,6 +343,24 @@ group("the todos section", () => {
             on.text,
             `${off.text}\n\nWork until done is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.`,
         );
+    });
+
+    it("gives no gate line while the gate feature is off, even with the gate on", async () => {
+        const lists = new Map<number, Stored>([[7, { items: [], rev: 0 }]]);
+        const off = await render(
+            lists,
+            7,
+            {},
+            { on: true, cap: 5, uncapped: false },
+            {
+                gate: false,
+                overview: true,
+                cap: 5,
+                uncapped: false,
+            },
+        );
+
+        assert.equal(off.text, `${GUIDE}\n\n${revision(0)}`);
     });
 });
 

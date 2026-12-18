@@ -71,8 +71,13 @@ const PAGE = `<!doctype html>
                 rev: stored.rev,
             });
 
+            // The settings route: the defaults, since this test never changes them.
+            const settings = { gate: true, overview: true, cap: 5, uncapped: false };
+
             // The 2 routes, with their contract: items and rev in each answer, and 409 for a stale revision.
             async function api(path, body) {
+                if (path.startsWith("task-settings/")) return { ...settings };
+
                 const gateMatch = path.match(/^tasks\\/(\\d+)\\/gate$/);
 
                 if (gateMatch) {
@@ -158,6 +163,11 @@ const PAGE = `<!doctype html>
                 },
                 panel,
                 status,
+                sheet: (spec) => {
+                    window.__sheet = spec;
+                    return { update() {}, remove() {} };
+                },
+                openSheet: () => {},
                 on: (name, handler) => {
                     handlers.set(name, handler);
                 },
@@ -212,6 +222,7 @@ const served = new Map<string, { file: string; type: string }>([
     ["/todos/index.js", { file: join(folder, "todos", "index.js"), type: "text/javascript" }],
     // index.js imports the overview module, as the app's folder serves it.
     ["/todos/overview.js", { file: join(folder, "todos", "overview.js"), type: "text/javascript" }],
+    ["/todos/settings.js", { file: join(folder, "todos", "settings.js"), type: "text/javascript" }],
     [
         "/vendor/preact.mjs",
         { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" },

@@ -5,6 +5,8 @@
 // The icons are the Lucide ones, 24×24 stroked paths, drawn here because the app's own icon names have no
 // clipboard-list. Each comment names the Lucide icon it draws.
 
+import setupSettings, { GEAR } from "./settings.js";
+
 /** Lucide `clipboard-list`: the rail button. */
 const CLIPBOARD_LIST =
     "M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2M9 2h6a1 1 0 011 1v2a1 1 0 01-1 1H9a1 1 0 01-1-1V3a1 1 0 011-1zM12 11h4M12 16h4M8 11h.01M8 16h.01";
@@ -30,12 +32,15 @@ const ROW_ICONS = {
 
 export default function setupOverview(pocket) {
     const { html, useEffect, useState, Icon } = pocket;
+    // The settings sheet and the session's settings, which the panel already set up when it loaded first.
+    const settings = setupSettings(pocket);
 
     /** The last answer of the overview route: its rows, its badge, and what went wrong. */
     let shown = { rows: [], badge: null, error: null };
     /** What the page's drawing listens to. */
     const listeners = new Set();
     let rail = null;
+    let overviewPage = null;
 
     const publish = (value) => {
         shown = value;
@@ -71,19 +76,41 @@ export default function setupOverview(pocket) {
 
         if (state.rows.length === 0) {
             return html`<div class="td-overview">
-                ${
-                    state.error === null
-                        ? html`<p class="muted small">No session has a task list.</p>`
-                        : html`<p class="td-error small" role="alert">${state.error}</p>`
-                }
+                <div class="td-overview-bar">
+                    ${
+                        state.error === null
+                            ? html`<p class="muted small">No session has a task list.</p>`
+                            : html`<p class="td-error small" role="alert">${state.error}</p>`
+                    }
+                    <button
+                        class="td-gear"
+                        type="button"
+                        aria-label="Tasks settings"
+                        title="Tasks settings"
+                        onClick=${() => settings.open()}
+                    >
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d=${GEAR} /></svg>
+                    </button>
+                </div>
             </div>`;
         }
 
         return html`<div class="td-overview">
-            <p class="td-overview-head muted small">
-                ${state.rows.length === 1 ? "1 session with tasks" : `${state.rows.length} sessions with tasks`}
-                ${state.badge === "∞" ? " · an uncapped run" : ""}
-            </p>
+            <div class="td-overview-bar">
+                <p class="td-overview-head muted small">
+                    ${state.rows.length === 1 ? "1 session with tasks" : `${state.rows.length} sessions with tasks`}
+                    ${state.badge === "∞" ? " · an uncapped run" : ""}
+                </p>
+                <button
+                    class="td-gear"
+                    type="button"
+                    aria-label="Tasks settings"
+                    title="Tasks settings"
+                    onClick=${() => settings.open()}
+                >
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d=${GEAR} /></svg>
+                </button>
+            </div>
             <ul class="td-overview-list">
                 ${state.rows.map(
                     (row) =>
@@ -115,13 +142,36 @@ export default function setupOverview(pocket) {
         </div>`;
     }
 
-    pocket.page({ id: "overview", title: "Task overview", component: Overview });
-    rail = pocket.rail({
-        id: "overview",
-        title: "Task overview",
-        iconPath: CLIPBOARD_LIST,
-        page: "overview",
-    });
+    // The page and the rail button are there only while the session's settings keep the overview on: a feature
+    // that is off adds nothing to the app, and back cannot open its page.
+    const applyOverview = (state) => {
+        if (state.overview) {
+            if (overviewPage === null) {
+                overviewPage = pocket.page({ id: "overview", title: "Task overview", component: Overview });
+            }
+
+            if (rail === null) {
+                rail = pocket.rail({
+                    id: "overview",
+                    title: "Task overview",
+                    iconPath: CLIPBOARD_LIST,
+                    page: "overview",
+                    // A rail added again after the feature came back keeps the count it had.
+                    badge: shown.badge,
+                });
+            }
+
+            return;
+        }
+
+        rail?.remove();
+        rail = null;
+        overviewPage?.remove();
+        overviewPage = null;
+    };
+
+    settings.subscribe(applyOverview);
+    applyOverview(settings.current());
 
     // A list change is the event that the tabs already get: it is the cue to read the overview again.
     pocket.on("todos", () => load());

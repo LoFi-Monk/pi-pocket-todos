@@ -9,6 +9,7 @@ import type { Host, Web } from "./_pocket.d.ts";
 import { gateHook, GateStep, registerGateRoutes } from "./todos/gate.ts";
 import { registerOverviewRoute } from "./todos/overview.ts";
 import { todosSection } from "./todos/prompt.ts";
+import { registerSettingsRoutes } from "./todos/settings.ts";
 import { registerRoutes, todoWrite } from "./todos/tool.ts";
 
 // It returns `output`, so it needs version 2 of the extension API: Pi Pocket 0.18 says so, and does not load it.
@@ -22,6 +23,7 @@ export default function createTodos(host: Host, web: Web) {
     registerRoutes(web);
     registerGateRoutes(web);
     registerOverviewRoute(web);
+    registerSettingsRoutes(web);
 
     return defineExtension({
         name: "todos",

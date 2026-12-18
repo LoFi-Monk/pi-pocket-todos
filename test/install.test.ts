@@ -41,6 +41,8 @@ it("copies the drop-in and retires the gallery record on the first run", async (
         "overview.js",
         "overview.ts",
         "prompt.ts",
+        "settings.js",
+        "settings.ts",
         "style.css",
         "tool.ts",
     ];

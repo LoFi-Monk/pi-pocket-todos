@@ -79,8 +79,16 @@ const PAGE = `<!doctype html>
                 Loader: () => h("span", { class: "loader" }, "loading"),
                 Icon: (props) => h("svg", { "data-icon-path": props.path ?? "", "data-icon-name": props.name ?? "" }),
                 style: (path) => styles.push(path),
+                conversationId: () => 7,
+                onConversation: (listener) => listener(7),
+                sheet: (spec) => {
+                    window.__sheet = spec;
+                    return { update() {}, remove() {} };
+                },
+                openSheet: () => {},
                 api: async (path) => {
                     if (path === "overview") return window.__answer;
+                    if (path.startsWith("task-settings/")) return { gate: true, overview: true, cap: 5, uncapped: false };
                     throw Object.assign(new Error("No such route: " + path), { status: 404 });
                 },
                 on: (name, handler) => handlers.set(name, handler),
@@ -120,6 +128,7 @@ const PAGE = `<!doctype html>
 const folder = join(import.meta.dirname, "..", "..");
 const served = new Map<string, { file: string; type: string }>([
     ["/todos/overview.js", { file: join(folder, "todos", "overview.js"), type: "text/javascript" }],
+    ["/todos/settings.js", { file: join(folder, "todos", "settings.js"), type: "text/javascript" }],
     [
         "/vendor/preact.mjs",
         { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" },

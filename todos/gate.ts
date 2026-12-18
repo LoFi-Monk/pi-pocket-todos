@@ -16,6 +16,8 @@ import type { ConversationId, YieldDecision } from "@earendil-works/pi-durable";
 
 import type { Host, Web, WebRequest } from "../_pocket.d.ts";
 import { MAX_TASKS, Tasks } from "./core.ts";
+import { DEFAULT_CAP, DEFAULT_SETTINGS, SettingsDoc, settingsOf } from "./settings.ts";
+import type { Settings } from "./settings.ts";
 
 /** The gate's settings for one session. */
 export type GateState = { on: boolean; cap: number; uncapped: boolean };
@@ -34,12 +36,11 @@ export const emptyRun = (): RunState => ({ count: 0, answers: [] });
 /** The gate document: the person's settings, and the loop state beside them. */
 export type StoredGate = GateState & { run?: RunState };
 
-/** The number of continuations a run takes when the person sets no other cap. */
-export const DEFAULT_CAP = 5;
-
 /**
  * The gate's settings and run state, in their own document: the list and its revision stay exactly as they are.
  * A fork starts with its own gate, off, because a fork is a new decision about continuing (ADR 0004).
+ * A document's initial value cannot read another document, so the settings' defaults reach a new gate when it is
+ * read (gateOf) and when it is written (the route's POST), never here.
  */
 export const GateDoc = defineDoc<StoredGate>({
     kind: "x.todos.gate",
@@ -47,16 +48,24 @@ export const GateDoc = defineDoc<StoredGate>({
     scope: "conversation",
     history: "latest",
     fork: "initial",
-    initial: () => ({ on: false, cap: DEFAULT_CAP, uncapped: false }),
+    initial: () => ({ on: false, cap: DEFAULT_CAP, uncapped: DEFAULT_SETTINGS.uncapped }),
     checkpointWhen: () => false,
 });
 
-/** The gate's settings as they are stored: off, cap 5, capped when the document is absent or a field is. */
-export function gateOf(stored: GateState | undefined): GateState {
+/** The gate that a session starts with: off, at the settings' default cap and uncapped flag. */
+export function startGate(settings: Settings): GateState {
+    return { on: false, cap: settings.cap, uncapped: settings.uncapped };
+}
+
+/**
+ * The gate's settings as they are stored: off when the document is absent or a field is, and a missing cap or
+ * uncapped flag reads from the settings' defaults, not from a literal.
+ */
+export function gateOf(stored: GateState | undefined, start: GateState = startGate(DEFAULT_SETTINGS)): GateState {
     return {
         on: stored?.on === true,
-        cap: typeof stored?.cap === "number" ? stored.cap : DEFAULT_CAP,
-        uncapped: stored?.uncapped === true,
+        cap: typeof stored?.cap === "number" ? stored.cap : start.cap,
+        uncapped: typeof stored?.uncapped === "boolean" ? stored.uncapped : start.uncapped,
     };
 }
 
@@ -168,6 +177,8 @@ export const GateStep = defineTask<GateStepInput, { phase: "decide" }, YieldDeci
     phases: {
         decide: async (task, runtime, context) => {
             const conversation = runtime.conversationId;
+            // The settings decide whether the gate feature is on at all, and what a new run starts with.
+            const settings = settingsOf(await runtime.snapshot(SettingsDoc, conversation, context));
             // The answer comes from the live state, which the commit cannot read.
             const live = await runtime.snapshot(LiveDoc, conversation, context);
             const answer = live?.run?.yield?.answer;
@@ -185,6 +196,14 @@ export const GateStep = defineTask<GateStepInput, { phase: "decide" }, YieldDeci
                     return terminal(null);
                 }
 
+                if (!settings.gate) {
+                    // The feature is off: no continuation, and a gate left on is cleared as Stop loop does.
+                    doc.on = false;
+                    doc.run = emptyRun();
+
+                    return terminal(null);
+                }
+
                 if (!doc.on) {
                     return terminal(null);
                 }
@@ -196,8 +215,10 @@ export const GateStep = defineTask<GateStepInput, { phase: "decide" }, YieldDeci
                     return terminal(null);
                 }
 
+                // A gate that was never set takes the cap and uncapped flag of the settings' defaults.
+                const gate = gateOf(doc, startGate(settings));
                 const step = nextStep({
-                    gate: gateOf(doc),
+                    gate,
                     state: doc.run ?? emptyRun(),
                     answer: answer === undefined ? undefined : String(answer),
                     remaining,
@@ -207,9 +228,11 @@ export const GateStep = defineTask<GateStepInput, { phase: "decide" }, YieldDeci
                     return terminal(null);
                 }
 
+                doc.cap = gate.cap;
+                doc.uncapped = gate.uncapped;
                 doc.run = step.state;
 
-                return terminal({ continue: continueMessage(step.state.count, gateOf(doc)) });
+                return terminal({ continue: continueMessage(step.state.count, gate) });
             }, context);
         },
     },
@@ -228,7 +251,13 @@ export function gateHook(host: Host) {
         // blocks a call with a reason that starts "Plan mode is on:", so the message tells it from another hook's
         // block.
         afterTools: async (_assistant, results, api, context) => {
-            const gate = gateOf(await api.snapshot(GateDoc, api.conversationId, context));
+            const settings = settingsOf(await api.snapshot(SettingsDoc, api.conversationId, context));
+
+            if (!settings.gate) {
+                return undefined;
+            }
+
+            const gate = gateOf(await api.snapshot(GateDoc, api.conversationId, context), startGate(settings));
 
             if (!gate.on) {
                 return undefined;
@@ -248,10 +277,11 @@ export function gateHook(host: Host) {
             return undefined;
         },
         onYield: async (_answer, api, context) => {
-            const gate = gateOf(await api.snapshot(GateDoc, api.conversationId, context));
+            const settings = settingsOf(await api.snapshot(SettingsDoc, api.conversationId, context));
+            const gate = gateOf(await api.snapshot(GateDoc, api.conversationId, context), startGate(settings));
 
-            // The hook checks what the task cannot: the person's setting, the host's spend limit, and an abort.
-            if (!gate.on || context.abortSignal?.aborted === true) {
+            // The hook checks what the task cannot: the person's settings, the host's spend limit, and an abort.
+            if (!settings.gate || !gate.on || context.abortSignal?.aborted === true) {
                 return undefined;
             }
 
@@ -280,9 +310,10 @@ export function registerGateRoutes(web: Web) {
 
     web.route("GET", "tasks/:conversation/gate", async (request) => {
         const conversation = sessionOf(request);
+        const settings = settingsOf(await request.snapshot(SettingsDoc, conversation, request.context));
 
-        // Only the settings: the run state is the gate's own business.
-        return gateOf(await request.snapshot(GateDoc, conversation, request.context));
+        // Only the settings: the run state is the gate's own business. A gate never set starts at the defaults.
+        return gateOf(await request.snapshot(GateDoc, conversation, request.context), startGate(settings));
     });
 
     web.route("POST", "tasks/:conversation/gate", async (request) => {

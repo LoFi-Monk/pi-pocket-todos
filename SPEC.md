@@ -17,7 +17,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 ## The section
 
 - **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the 3+ steps line when the list is empty. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001.
-- **R7.** The section's text stays the same while the list and the gate's on/off are unchanged, for the provider's cache. `settled`. Check: `the todos section` in `todos.test.ts`.
+- **R7.** The section's text stays the same while the list, the gate's on/off, and the gate feature are unchanged, for the provider's cache. `settled`. Check: `the todos section` in `todos.test.ts`.
 
 ## Two writers
 
@@ -43,6 +43,16 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R24.** A run is uncapped when its gate is on and uncapped; the rail badge shows `∞` when any listed run is uncapped, and otherwise the number of listed sessions with unfinished tasks. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R25.** A row's state is `clipboard-check` when every task is done, `clipboard-clock` when a task is active, and `clipboard` otherwise. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R26.** The rail button uses the Lucide clipboard-list icon, and a click on a row opens its session with `pocket.openConversation`. `settled`. Check: `overview-ui.test.ts`.
+
+## Settings
+
+- **R27.** The settings live in this module's own conversation-scoped document, kind `x.todos.settings` (`gate`, `overview`, `cap`, `uncapped`), with `fork: "initial"`, and the extension never edits `config.json`. `settled`. Check: `settings.test.ts`.
+- **R28.** The owner reads and writes them with `GET` and `POST task-settings/:conversation`, which are owner-only and check that the session is one this person can see. `settled`. Check: `settings.test.ts`.
+- **R29.** `gate`, `overview`, and `uncapped` are booleans and `cap` is a whole number from 1 to 50; a bad value answers 400 with words and stores nothing. `settled`. Check: `settings.test.ts`.
+- **R30.** A save sends the `todos-settings` event with the session and the new settings, so every open tab redraws. `settled`. Check: `settings-ui.test.ts`.
+- **R31.** With the gate feature off, the panel hides the gate controls, the section gives no gate line, and the hook neither arms nor continues; a step that runs anyway clears the gate. `settled`. Check: `gate.test.ts`, `todos.test.ts`, `settings-ui.test.ts`.
+- **R32.** With the overview feature off, the overview's rail button and page are removed. `settled`. Check: `settings-ui.test.ts`.
+- **R33.** A gate that was never set reads the settings' `cap` and `uncapped` as its defaults, and a gate that the person set overrides them. `settled`. Check: `settings.test.ts`, `gate.test.ts`.
 
 ## Names and access
 

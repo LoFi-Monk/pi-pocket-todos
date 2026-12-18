@@ -8,8 +8,9 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { Web } from "../_pocket.d.ts";
 import { describe, Tasks } from "./core.ts";
 import type { Task } from "./core.ts";
-import { GateDoc, gateOf } from "./gate.ts";
+import { GateDoc, gateOf, startGate } from "./gate.ts";
 import type { GateState } from "./gate.ts";
+import { SettingsDoc, settingsOf } from "./settings.ts";
 
 /**
  * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
@@ -29,9 +30,10 @@ const GATE_ON =
  * line when it is on. It is a function of the stored documents alone - no clock, counter, or random order - so the
  * provider's cache holds while they are unchanged.
  */
-function sectionText(items: Task[], rev: number, gate: GateState): string {
+function sectionText(items: Task[], rev: number, gate: GateState, gateFeature: boolean): string {
     const list = items.length === 0 ? "" : `\n\n${describe(items)}`;
-    const gateLine = gate.on ? `\n\n${GATE_ON}` : "";
+    // A gate line while the feature is off would promise a continuation that the hook does not make.
+    const gateLine = gateFeature && gate.on ? `\n\n${GATE_ON}` : "";
 
     // The revision rides with the text, so Pi can pass it to todo_write. A write with another one is refused.
     return `${GUIDE}${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.${gateLine}`;
@@ -50,8 +52,9 @@ export function publish(web: Web, conversation: ConversationId, items: Task[], r
 export function todosSection() {
     return section("todos", async (input, context) => {
         const stored = await input.read.snapshot(Tasks, input.conversationId, context);
-        const gate = gateOf(await input.read.snapshot(GateDoc, input.conversationId, context));
+        const settings = settingsOf(await input.read.snapshot(SettingsDoc, input.conversationId, context));
+        const gate = gateOf(await input.read.snapshot(GateDoc, input.conversationId, context), startGate(settings));
 
-        return sectionText(stored?.items ?? [], stored?.rev ?? 0, gate);
+        return sectionText(stored?.items ?? [], stored?.rev ?? 0, gate, settings.gate);
     });
 }

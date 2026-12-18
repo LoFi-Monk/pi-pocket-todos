@@ -283,3 +283,66 @@
     color: var(--warn);
     font-weight: 700;
 }
+
+.td-gear {
+    flex: none;
+    margin-left: auto;
+    padding: 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.td-gear:hover,
+.td-gear:focus-visible {
+    background: var(--card);
+    color: var(--text);
+}
+
+.td-gear svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.td-overview-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.td-overview-bar .td-overview-head {
+    flex: 1;
+}
+
+.td-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.td-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+/* A setting's name, and its hint under it. */
+.td-setting > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.td-setting input[type="number"] {
+    width: 72px;
+}

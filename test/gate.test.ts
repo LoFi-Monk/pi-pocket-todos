@@ -8,8 +8,10 @@ import { GenerationTask, LiveDoc } from "@earendil-works/pi-durable";
 import createTodos from "../todos.ts";
 import { Tasks } from "../todos/core.ts";
 import type { Task } from "../todos/core.ts";
-import { cleanGate, continueMessage, DEFAULT_CAP, gateOf, GateDoc, nextStep, RING } from "../todos/gate.ts";
+import { cleanGate, continueMessage, gateOf, GateDoc, nextStep, RING } from "../todos/gate.ts";
 import type { GateState, RunState, StoredGate } from "../todos/gate.ts";
+import { DEFAULT_CAP, SettingsDoc } from "../todos/settings.ts";
+import type { Settings } from "../todos/settings.ts";
 
 // The conversations and tasks are branded numbers at run time: plain numbers stand in for them.
 const id = (value: number) => value as never;
@@ -17,7 +19,8 @@ const id = (value: number) => value as never;
 type Route = (request: unknown) => Promise<unknown>;
 
 type Options = {
-    gate?: StoredGate;
+    gate?: Partial<StoredGate>;
+    settings?: Partial<Settings>;
     list?: Task[];
     answer?: number;
     held?: string;
@@ -35,6 +38,10 @@ function fakeWeb(options: Options = {}) {
 
     if (options.gate !== undefined) {
         docs.set(key(GateDoc.definition.kind), { ...options.gate });
+    }
+
+    if (options.settings !== undefined) {
+        docs.set(key(SettingsDoc.definition.kind), { ...options.settings });
     }
 
     if (options.list !== undefined) {
@@ -300,6 +307,12 @@ group("the generation hook", () => {
         assert.equal(await handlers.onYield({}, api, context(true)), undefined);
     });
 
+    it("asks for nothing when the gate feature is off", async () => {
+        const { handlers, api, context } = fakeWeb({ gate: ON, settings: { gate: false } });
+
+        assert.equal(await handlers.onYield({}, api, context()), undefined);
+    });
+
     it("asks for a disarm step when plan mode blocks a tool call", async () => {
         const entries = new Map<number, unknown>([
             [
@@ -413,6 +426,28 @@ group("the step task", () => {
 
         assert.equal(gateDoc(fake).run?.count, 1);
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+    });
+
+    it("clears a gate left on when the gate feature is off", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }], settings: { gate: false } });
+        // A step that was already queued when the feature went off: the hook would not ask for it now.
+        const step = fake.extension.tasks!.find((each) => each.definition.name === "todos.gate-step")!;
+
+        await fake.runStep({ task: step, input: {} });
+
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+        assert.equal(gateDoc(fake).on, false);
+        assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
+    });
+
+    it("takes the settings' cap for a gate that never set one", async () => {
+        const fake = fakeWeb({ gate: { on: true }, settings: { cap: 2 }, list: [{ text: "one", status: "pending" }] });
+
+        await fake.runStep(await ask(fake));
+
+        // The run continues, and the effective cap is stored with it, so the next call reads the same one.
+        assert.equal(gateDoc(fake).run?.count, 1);
+        assert.equal(gateDoc(fake).cap, 2);
     });
 
     it("keeps the count across generation tasks, so the cap still applies", async () => {
