@@ -149,6 +149,55 @@ group("the todo_write tool", () => {
     });
 });
 
+group("the todos section", () => {
+    const sectionOf = (extension: ReturnType<typeof fakeWeb>["extension"]) =>
+        extension.sections!.find((each) => each.key === "todos")!;
+
+    // The section's input as Pi Pocket gives it: this session's id, and a reader of its documents.
+    const inputFor = (lists: Map<number, Task[]>, conversation: number) =>
+        ({
+            conversationId: id(conversation),
+            read: { snapshot: async () => ({ items: lists.get(conversation) ?? [] }) },
+        }) as never;
+
+    const render = (lists: Map<number, Task[]>, conversation = 7) =>
+        sectionOf(fakeWeb().extension).render(inputFor(lists, conversation), {} as never);
+
+    it("gives the 3+ steps line and no markers when the list is empty", async () => {
+        const text = (await render(new Map()))!;
+
+        assert.match(text, /3 steps or more/);
+        assert.doesNotMatch(text, /\[[ x>]\]/);
+    });
+
+    it("shows this session's list with a marker for each status", async () => {
+        const lists = new Map<number, Task[]>([
+            [
+                7,
+                [
+                    { text: "one", status: "done" },
+                    { text: "two", status: "active" },
+                    { text: "three", status: "pending" },
+                ],
+            ],
+            [8, [{ text: "only mine", status: "pending" }]],
+        ]);
+
+        assert.equal(
+            await render(lists),
+            "When the work has 3 steps or more, plan with todo_write: write the whole list before the first step; change it with todo_write (the whole list). Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence.\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three",
+        );
+        // Each session sees its own list, not another's.
+        assert.match((await render(lists, 8))!, /\[ \] only mine$/);
+    });
+
+    it("gives the same text while the list is unchanged", async () => {
+        const lists = new Map<number, Task[]>([[7, [{ text: "one", status: "active" }]]]);
+
+        assert.equal(await render(lists), await render(lists));
+    });
+});
+
 group("the routes", () => {
     it("serves the owner's panel", () => {
         const { clients } = fakeWeb();

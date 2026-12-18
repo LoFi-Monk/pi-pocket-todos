@@ -16,8 +16,8 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 ## The section
 
-- **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the 3+ steps line when the list is empty. `settled`. Check: none yet. See ADR 0001.
-- **R7.** The section's text stays the same while the list is unchanged, for the provider's cache. `settled`. Check: none yet.
+- **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the 3+ steps line when the list is empty. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001.
+- **R7.** The section's text stays the same while the list is unchanged, for the provider's cache. `settled`. Check: `the todos section` in `todos.test.ts`.
 
 ## Two writers
 
@@ -32,4 +32,4 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R10.** The extension name `todos`, the routes `GET`/`POST tasks/:conversation`, the panel id `todos`, and the event `todos` stay as they are. `settled`. Check: none yet.
 - **R11.** The panel and the routes are for the owner alone, and a route checks that the session is one the person can see. `settled`. Check: `todos.test.ts`.
 - **R12.** It reads no file, secret, or session content, starts no process, and uses no network. `settled`. Check: none yet.
-- **R13.** The injected text holds the 3+ steps rule, the instruction to work the list in order, mark the current task active, mark it done when finished, and test before any fence, and the list with `[ ]`, `[>]`, `[x]`. `settled`. Check: none yet. See ADR 0001.
+- **R13.** The injected text holds the 3+ steps rule, the instruction to work the list in order, mark the current task active, mark it done when finished, and test before any fence, and the list with `[ ]`, `[>]`, `[x]`. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001.

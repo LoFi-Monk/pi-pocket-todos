@@ -69,6 +69,16 @@ export function cleanTasks(value: unknown): Task[] {
     });
 }
 
+/** A task's marker in the list text: pending, the active one, or done. */
+function marker(status: Status): string {
+    return status === "done" ? "[x]" : status === "active" ? "[>]" : "[ ]";
+}
+
+/** One line for each task, in order: its marker and its text. The tool's answer and the section show the same lines. */
+function lines(items: Task[]): string[] {
+    return items.map((task) => `${marker(task.status)} ${task.text}`);
+}
+
 /** What the model reads back: the list, so that it sees what it set. */
 export function describe(items: Task[]): string {
     if (items.length === 0) {
@@ -77,12 +87,26 @@ export function describe(items: Task[]): string {
 
     const done = items.filter((task) => task.status === "done").length;
     const count = items.length === 1 ? "1 task" : `${items.length} tasks`;
-    const lines = items.map(
-        (task) =>
-            `${task.status === "done" ? "[x]" : task.status === "active" ? "[>]" : "[ ]"} ${task.text}`,
-    );
 
-    return `${count}, ${done} done:\n${lines.join("\n")}`;
+    return `${count}, ${done} done:\n${lines(items).join("\n")}`;
+}
+
+/**
+ * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
+ */
+const GUIDE =
+    "When the work has 3 steps or more, plan with todo_write: write the whole list before the first step; change it with todo_write (the whole list). Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence.";
+
+/**
+ * The section's text for a list: the guide always, then the list when it has tasks. It is a function of the list
+ * alone - no clock, counter, or random order - so the provider's cache holds while the list is unchanged.
+ */
+function sectionText(items: Task[]): string {
+    if (items.length === 0) {
+        return GUIDE;
+    }
+
+    return `${GUIDE}\n\n${describe(items)}`;
 }
 
 export default function createTodos(_host: unknown, web: Web) {
@@ -167,11 +191,13 @@ export default function createTodos(_host: unknown, web: Web) {
         return { items };
     });
 
-    const guide = section(
-        "todos",
-        () =>
-            "Plan with the `todo_write` tool when the work has three steps or more, or when the person asks for a plan: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Mark a task `active` before you start it, and `done` as soon as it is finished, not all at the end. Keep one task `active`. Do not use it for a single step, or for a list that the person asked you to write in your answer.",
-    );
+    // Each request shows this session's own list, so an agent sees what the panel and the tool wrote, also
+    // after compaction. The read goes through the section's input: the extension reads no file itself.
+    const guide = section("todos", async (input, context) => {
+        const stored = await input.read.snapshot(Tasks, input.conversationId, context);
+
+        return sectionText(stored?.items ?? []);
+    });
 
     return defineExtension({ name: "todos", tools: [todoWrite], sections: [guide] });
 }
