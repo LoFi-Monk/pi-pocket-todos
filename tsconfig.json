@@ -1,0 +1,19 @@
+// The settings this repo owns. `npm run typecheck` writes tsconfig.typecheck.json, which extends this file with
+// the machine paths to Pi Pocket's types; an editor alone cannot resolve those, so it may show them as missing.
+{
+    "compilerOptions": {
+        "target": "es2024",
+        "module": "esnext",
+        // bundler: pi-ai's declarations re-export their files as "./types.ts", which only bundler resolution
+        // maps to the shipped types.d.ts. This is also what Pi Pocket's own tsconfig for a drop-in uses.
+        "moduleResolution": "bundler",
+        "strict": true,
+        "noEmit": true,
+        // The code imports its own files with the .ts extension, as Node runs them.
+        "allowImportingTsExtensions": true,
+        // The tests import the .mjs scripts, which have no declarations.
+        "allowJs": true,
+        "skipLibCheck": true
+    },
+    "include": ["todos.ts", "test/**/*.ts"]
+}

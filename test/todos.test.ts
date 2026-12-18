@@ -11,10 +11,13 @@ const id = (value: number) => value as never;
 
 type Route = (request: unknown) => Promise<unknown>;
 
+// One session's stored list, as the fake document keeps it: `rev` is absent in a document stored before it.
+type Stored = { items: Task[]; rev?: number };
+
 // A web host as the extension uses it: it records the client, the routes and the events, and stores one list and
 // one revision for each session. The real snapshot and commit read the app's documents; here a Map does the same job.
 function fakeWeb() {
-    const lists = new Map<number, { items: Task[]; rev?: number }>();
+    const lists = new Map<number, Stored>();
     const routes = new Map<string, Route>();
     const sent: { name: string; data: unknown }[] = [];
     const clients: { name: string; options: unknown }[] = [];
@@ -49,7 +52,7 @@ function fakeWeb() {
                 doc: async () => ({
                     get items() { return stored.items; },
                     set items(value: Task[]) { stored.items = value; },
-                    get rev() { return stored.rev; },
+                    get rev() { return stored.rev ?? 0; },
                     set rev(value: number) { stored.rev = value; },
                 }),
             });
@@ -184,7 +187,7 @@ group("the todo_write tool", () => {
             { tasks: [{ text: "from Pi", status: "active" }], rev: 0 },
             { conversationId: id(7), commit: request(7).commit } as never,
             {} as never,
-        )) as { output: { text: string }[]; details: { items: Task[]; rev: number } };
+        )) as unknown as { output: { text: string }[]; details: { items: Task[]; rev: number } };
 
         // The write is refused, so the panel's edit is still the stored list.
         assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: edited, rev: 1 });
@@ -202,7 +205,7 @@ group("the todos section", () => {
 
     // The section's input as Pi Pocket gives it, and what it asked the document reader for.
     const render = async (
-        lists: Map<number, { items: Task[]; rev?: number }> = new Map(),
+        lists: Map<number, Stored> = new Map(),
         conversation = 7,
         context = {},
     ) => {
@@ -233,7 +236,7 @@ group("the todos section", () => {
     });
 
     it("shows this session's list with a marker for each status", async () => {
-        const lists = new Map([
+        const lists = new Map<number, Stored>([
             [
                 7,
                 {
@@ -265,15 +268,15 @@ group("the todos section", () => {
     });
 
     it("carries the list revision, so Pi can pass it to todo_write", async () => {
-        const lists = new Map([[7, { items: [{ text: "one", status: "active" }], rev: 4 }]]);
+        const lists = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 4 }]]);
 
         assert.match((await render(lists)).text!, /List revision: 4\./);
     });
 
     it("gives the same text while the list is unchanged", async () => {
         // Two equal documents, each a fresh object: the text follows the document, not the object's identity.
-        const before = new Map([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
-        const after = new Map([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
+        const before = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
+        const after = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
 
         assert.equal((await render(before)).text, (await render(after)).text);
     });
@@ -358,7 +361,7 @@ group("the routes", () => {
 
     it("reads a stored document without a revision as 0", async () => {
         const { routes, request, lists } = fakeWeb();
-        const items = [{ text: "old task", status: "pending" }];
+        const items: Task[] = [{ text: "old task", status: "pending" }];
         // A document stored before the revision field: `rev` is truly absent, not 0.
         lists.set(7, { items });
 
