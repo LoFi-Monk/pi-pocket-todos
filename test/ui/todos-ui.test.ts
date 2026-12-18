@@ -10,7 +10,7 @@ import { after, before, it } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
 
 // The install that holds preact and htm, found the same way the other tests find the app's packages.
-import { pocketRoot } from "../scripts/pocket-resolve.mjs";
+import { pocketRoot } from "../../scripts/pocket-resolve.mjs";
 
 // The page: an import map for the 2 packages the app gives a module, and a fake `pocket` with the parts that
 // todos/index.js uses. It has no backtick and no dollar-brace, so this template string holds it as it is.
@@ -177,7 +177,8 @@ const PAGE = `<!doctype html>
 `;
 
 // The folder with the panel, and the Playwright module and hooks, as the browser imports them.
-const folder = join(import.meta.dirname, "..");
+// This file sits 2 levels down (test/ui/), so 2 steps up is the repo root.
+const folder = join(import.meta.dirname, "..", "..");
 const served = new Map<string, { file: string; type: string }>([
     ["/todos/index.js", { file: join(folder, "todos", "index.js"), type: "text/javascript" }],
     [

@@ -53,7 +53,7 @@ npm run check:ui   # the panel in headless Chromium: tick, add, delete, Clear do
 
 The unit tests cover the tool, the routes, and the words it refuses. `format:check` runs `prettier --check .`: `.prettierrc` holds the style, and `.prettierignore` holds the files it must not read.
 
-`check:ui` runs `test/todos-ui.test.ts`: it starts a small server, loads the panel with a fake `pocket`, and drives its DOM. It is not part of `check`, because it starts a browser and a server, so the pre-commit hook stays fast and headless-free.
+`check` runs every unit test file in `test/` by pattern, so a new `test/*.test.ts` runs without editing `package.json`. `check:ui` runs `test/ui/todos-ui.test.ts`: it starts a small server, loads the panel with a fake `pocket`, and drives its DOM. It is not part of `check`, because it starts a browser and a server, so the pre-commit hook stays fast and headless-free.
 
 After `npm ci` (or `npm install`), install Chromium with `npx playwright install chromium`. The browser cache on this machine had revision 1217 and Playwright 1.66.1 expects 1260, so the install was needed. If `npx` fails with `'node' is not recognized` (cmd has no nodejs folder on PATH), run `node node_modules/playwright-core/cli.js install chromium`.
 
