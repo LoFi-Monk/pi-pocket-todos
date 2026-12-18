@@ -11,6 +11,12 @@ export const pocketApi = 1;
 /** A tick, as a 24×24 stroked path like the app's own icons. */
 const TICK = "M5 12.5l4.5 4.5L19 7";
 
+/**
+ * What a refused stale write says. The panel already shows the live list at that point, so the words explain why it
+ * is not the one the person edited, in the place they look after a tap.
+ */
+const STALE_NOTICE = "Pi changed this list - showing its current state";
+
 export default function setup(pocket) {
     const { html, useEffect, useState, Loader } = pocket;
 
@@ -134,9 +140,9 @@ export default function setup(pocket) {
         }, []);
 
         /**
-         * Send the list the person made, with the revision this tab read. It shows at once, and goes back if the
-         * server refuses it. The handlers read `shown`, which is always what the server has, not what this drawing
-         * saw.
+         * Send the list the person made, with the revision this tab read. It shows at once, and a refusal replaces
+         * it with the live list and a clear notice. The handlers read `shown`, which is always what the server has,
+         * not what this drawing saw.
          */
         const write = (items) => {
             const conversation = pocket.conversationId();
@@ -158,9 +164,10 @@ export default function setup(pocket) {
                         return;
                     }
 
-                    // The list moved under this edit: show the live one and the reason, so the person can redo it.
+                    // The list moved under this edit: show the live one with the notice, so the person can redo it.
+                    // A 409 is not a fault of their edit, so it gets its own words, not the server's long sentence.
                     pocket.api(`tasks/${conversation}`).then(
-                        (answer) => publish(conversation, answer.items, answer.rev, failure.message),
+                        (answer) => publish(conversation, answer.items, answer.rev, STALE_NOTICE),
                         () => publish(conversation, before.items, before.rev, failure.message),
                     );
                 },
@@ -244,6 +251,11 @@ export default function setup(pocket) {
                 </button>
             </div>
             ${
+                // Above the list, beside the controls: a refused write means the list on screen is not the edited
+                // one, so this is an alert at full size, not a footnote under it.
+                state.error === null ? null : html`<p class="td-notice" role="alert">${state.error}</p>`
+            }
+            ${
                 state.items.length === 0
                     ? html`<p class="muted small">
                           No tasks. Pi writes them with its todo_write tool, or add one here.
@@ -275,7 +287,6 @@ export default function setup(pocket) {
                           )}
                       </ul>`
             }
-            ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
             <form class="td-add" onSubmit=${add}>
                 <input
                     type="text"

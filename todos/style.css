@@ -144,6 +144,19 @@
     color: var(--err);
 }
 
+/* A refused write is not a footnote: the list on screen is not the one the person edited, so the notice is a
+   bordered alert at the panel's own text size, where the controls and the list meet. */
+.td-notice {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--err);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--err);
+    font-size: 14px;
+    line-height: 1.35;
+}
+
 /* One quiet line under the Add field: no box, so the controls read as settings, not as a card in the list. */
 .td-gate {
     display: flex;

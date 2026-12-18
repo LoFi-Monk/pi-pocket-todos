@@ -87,7 +87,12 @@ const PAGE = `<!doctype html>
                 },
                 openSheet: () => {},
                 api: async (path) => {
-                    if (path === "overview") return window.__answer;
+                    if (path === "overview") {
+                        // Counted, so a test can see that an event read the route again, not just that it drew.
+                        window.__reads = (window.__reads ?? 0) + 1;
+
+                        return window.__answer;
+                    }
                     if (path.startsWith("task-settings/")) return { gate: true, overview: true, cap: 5, uncapped: false };
                     throw Object.assign(new Error("No such route: " + path), { status: 404 });
                 },
@@ -324,6 +329,73 @@ it("refreshes the rail badge on a gate event, with no reload", async () => {
 
     // The open page's rows follow the same event: the row now shows the ∞ flag.
     assert.equal(await page.locator(".td-overview-flag").count(), 1);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("reads again when the page becomes visible or the window gets focus", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-overview-row");
+    assert.equal(await page.locator(".td-overview-row").count(), 2);
+
+    const reads = () => page.evaluate(() => (window as any).__reads);
+    const before = await reads();
+
+    // The tab was hidden while a list changed: no event came in that time, so the page still shows the old rows.
+    await page.evaluate(() => {
+        (window as any).__answer = {
+            rows: [
+                {
+                    session: 8,
+                    title: "Eight",
+                    tasks: [{ text: "three", status: "pending" }],
+                    unfinished: 1,
+                    uncapped: false,
+                    updatedAt: 50,
+                    state: "clipboard",
+                },
+            ],
+            badge: 1,
+        };
+    });
+    assert.equal(await page.locator(".td-overview-row").count(), 2);
+
+    // Shown again: a visibilitychange to visible reads the route again, and the page draws the new rows.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForFunction(() => document.querySelectorAll(".td-overview-row").length === 1);
+    assert.ok((await reads()) > before, "a visibility change reads the route again");
+
+    // A window focus is the other way back into view: it reads again too.
+    const afterVisible = await reads();
+    await page.evaluate(() => {
+        (window as any).__answer = {
+            rows: [
+                {
+                    session: 7,
+                    title: "Seven",
+                    tasks: [{ text: "one", status: "done" }],
+                    unfinished: 0,
+                    uncapped: false,
+                    updatedAt: 100,
+                    state: "clipboard-check",
+                },
+            ],
+            badge: 0,
+        };
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForFunction(
+        () =>
+            document.querySelectorAll(".td-overview-row").length === 1 &&
+            document.querySelector(".td-overview-title")?.textContent === "Seven -- 7",
+    );
+    assert.ok((await reads()) > afterVisible, "a window focus reads the route again");
 
     assert.deepEqual(failures, []);
 

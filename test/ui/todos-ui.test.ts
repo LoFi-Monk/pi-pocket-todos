@@ -20,6 +20,21 @@ const PAGE = `<!doctype html>
         <meta charset="utf-8" />
         <title>todos panel</title>
         <link rel="stylesheet" href="/todos/style.css" />
+        <style>
+            /* The app's theme variables, so the panel's computed style is the one the app gives it. */
+            :root {
+                --bg: #ffffff;
+                --text: #222222;
+                --muted: #666666;
+                --line: #dddddd;
+                --line-strong: #bbbbbb;
+                --card: #f4f4f4;
+                --ok: #228877;
+                --warn: #bb8800;
+                --err: #cc3333;
+                --accent: #3366cc;
+            }
+        </style>
         <script type="importmap">
             {
                 "imports": {
@@ -343,13 +358,29 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
         rev: 4,
     });
 
-    // Another tab writes first: this tab's next write is stale, and the panel shows the live list and the reason.
+    // Another tab writes first: this tab's next write is stale, and the panel shows the live list and the notice.
     await page.evaluate(() => (window as any).__otherTab());
     await page.click(".td-task:nth-child(1) .td-check");
-    await page.waitForSelector(".td-error");
-    assert.match((await page.textContent(".td-error")) ?? "", /The list changed since you read it/);
+    await page.waitForSelector(".td-notice");
+    assert.match((await page.textContent(".td-notice")) ?? "", /Pi changed this list - showing its current state/);
     assert.equal(await statusText(), "1/2");
     assert.deepEqual(await texts(), ["written elsewhere", "and one done"]);
+
+    // The notice is unmissable and near the list: full text size, bordered, and before the list it explains.
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".td-notice")!).fontSize), "14px");
+    assert.notEqual(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-notice")!).borderTopStyle),
+        "none",
+    );
+    assert.equal(
+        await page.evaluate(() =>
+            Boolean(
+                document.querySelector(".td-notice")!.compareDocumentPosition(document.querySelector(".td-list")!) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+            ),
+        ),
+        true,
+    );
     await shot("6-stale");
 
     // A throw in the panel would show here, not as a silent missing row.

@@ -118,7 +118,22 @@ export default function setupOverview(pocket) {
             // Opening the page reads again: a list can change while the rail badge waits for its event.
             load();
 
-            return () => listeners.delete(setState);
+            // The page can stay mounted while the tab is hidden or another window covers it, and a change then
+            // has no event to hear: read again when it comes back into view.
+            const onVisible = () => {
+                if (document.visibilityState === "visible") {
+                    load();
+                }
+            };
+
+            document.addEventListener("visibilitychange", onVisible);
+            window.addEventListener("focus", load);
+
+            return () => {
+                listeners.delete(setState);
+                document.removeEventListener("visibilitychange", onVisible);
+                window.removeEventListener("focus", load);
+            };
         }, []);
 
         const toggle = (session) => {
