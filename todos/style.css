@@ -244,26 +244,64 @@
     list-style: none;
 }
 
-/* The whole row is the button: a tap anywhere on it opens the session. */
-.td-overview-row {
-    display: grid;
-    grid-template-columns: auto 1fr auto auto;
-    align-items: start;
-    gap: 10px;
-    width: 100%;
-    padding: 10px;
+/* The row's card: the chevron and the row button are 2 buttons side by side, so a chevron click cannot open the
+   session, and the row's own click still does. */
+.td-overview-line {
+    display: flex;
+    align-items: stretch;
     border: 1px solid var(--line);
     border-radius: 10px;
     background: var(--card);
+}
+
+.td-overview-line:hover,
+.td-overview-line:focus-within {
+    border-color: var(--line-strong);
+}
+
+.td-overview-chevron {
+    flex: none;
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 10px 0 0 10px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.td-overview-chevron:hover,
+.td-overview-chevron:focus-visible {
+    background: var(--line);
+    color: var(--text);
+}
+
+.td-overview-chevron svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* The row is the button: a tap anywhere on it opens the session. */
+.td-overview-row {
+    flex: 1;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 10px 8px 2px;
+    border: 0;
+    border-radius: 0 10px 10px 0;
+    background: none;
     color: inherit;
     font: inherit;
     text-align: left;
     cursor: pointer;
-}
-
-.td-overview-row:hover,
-.td-overview-row:focus-visible {
-    border-color: var(--line-strong);
 }
 
 .td-overview-icon {
@@ -282,11 +320,35 @@
     font-weight: 600;
 }
 
+.td-overview-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* The panel's own bar and fill, so both progress bars look the same; only the width is the overview's. */
+.td-overview-track {
+    max-width: 160px;
+}
+
+.td-overview-percent,
+.td-overview-fraction {
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* The tasks sit under the row, indented past the chevron, and only while the chevron is open. */
 .td-overview-tasks {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    margin: 2px 0 0 28px;
+    padding: 0;
+    list-style: none;
 }
 
 .td-overview-task {
@@ -305,16 +367,47 @@
     font-weight: 600;
 }
 
-.td-overview-count {
-    color: var(--muted);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
 .td-overview-flag {
     color: var(--warn);
     font-weight: 700;
+}
+
+.td-overview-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.td-overview-chips {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+}
+
+.td-chip {
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.td-chip:hover,
+.td-chip:focus-visible {
+    color: var(--text);
+}
+
+/* The state is aria-pressed, so the look follows what a reader is told, and a test can press it by name. */
+.td-chip[aria-pressed="true"] {
+    background: var(--line);
+    color: var(--text);
+    font-weight: 600;
 }
 
 .td-gear {

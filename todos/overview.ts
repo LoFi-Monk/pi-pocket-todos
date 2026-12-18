@@ -15,6 +15,15 @@ import { gateOf, GateDoc } from "./gate.ts";
  */
 export type RowState = "clipboard-check" | "clipboard-clock" | "clipboard";
 
+/** The page's filter: every row, the runs still holding work, or the finished ones. */
+export type OverviewFilter = "all" | "unfinished" | "done";
+
+/** The page's order: the latest session activity first, or the earliest first. */
+export type OverviewSort = "newest" | "oldest";
+
+/** A row's progress: how many tasks are done of the total, and the bar's width in whole percent. */
+export type OverviewProgress = { done: number; total: number; percent: number };
+
 /** One session's line in the overview: what it holds, and how it sorts. */
 export type OverviewRow = {
     session: number;
@@ -51,13 +60,41 @@ export function overviewBadge(rows: OverviewRow[]): string | number {
 }
 
 /**
- * Uncapped runs first, then the session's latest activity, newest first. The session id ends a tie, so equal times
- * always give one order, whatever order the session list came in.
+ * Uncapped runs first, then the session's latest activity, newest first unless the page asks for oldest. The
+ * session id ends a tie in both directions, so equal times always give one order, whatever order the list came in.
  */
-export function sortRows(rows: OverviewRow[]): OverviewRow[] {
+export function sortRows(rows: OverviewRow[], order: OverviewSort = "newest"): OverviewRow[] {
     return [...rows].sort(
-        (a, b) => Number(b.uncapped) - Number(a.uncapped) || b.updatedAt - a.updatedAt || b.session - a.session,
+        (a, b) =>
+            Number(b.uncapped) - Number(a.uncapped) ||
+            (order === "oldest" ? a.updatedAt - b.updatedAt : b.updatedAt - a.updatedAt) ||
+            b.session - a.session,
     );
+}
+
+/**
+ * The page's filter. An uncapped run is kept under every filter, since a hidden run is one the person can forget
+ * to stop; the other rows are kept by whether work remains.
+ */
+export function filterRows(rows: OverviewRow[], filter: OverviewFilter): OverviewRow[] {
+    if (filter === "all") {
+        return rows;
+    }
+
+    const wantsUnfinished = filter === "unfinished";
+
+    return rows.filter((row) => row.uncapped || (wantsUnfinished ? row.unfinished > 0 : row.unfinished === 0));
+}
+
+/**
+ * A list's progress: the done count, the total, and the percent rounded to the nearest whole number, since a bar
+ * cannot show a fraction of a percent. An empty list is 0%, never a division by zero.
+ */
+export function progressOf(tasks: Task[]): OverviewProgress {
+    const total = tasks.length;
+    const done = tasks.filter((task) => task.status === "done").length;
+
+    return { done, total, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
 }
 
 /** The overview's one route. It has no path part, so it cannot collide with `tasks/:conversation`. */

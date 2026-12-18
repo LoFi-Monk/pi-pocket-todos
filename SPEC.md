@@ -39,11 +39,14 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 ## The overview
 
 - **R22.** The overview is the route `GET overview`, which reads only `request.sessions()` and this module's own documents: it lists a session only when that session list has it, it leaves out an archived session, and it leaves out a session whose task list is empty. `settled`. Check: `overview.test.ts`. See ADR 0004.
-- **R23.** It sorts uncapped runs first, then by the session's `updatedAt`, newest first, with the session id as the last tie-break. `settled`. Check: `overview.test.ts`.
+- **R23.** The route sorts uncapped runs first, then by the session's `updatedAt`, newest first, with the session id as the last tie-break. `settled`. Check: `overview.test.ts`.
 - **R24.** A run is uncapped when its gate is on and uncapped; the rail badge shows `∞` when any listed run is uncapped, and otherwise the number of listed sessions with unfinished tasks. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R25.** A row's state is `clipboard-check` when every task is done, `clipboard-clock` when a task is active, and `clipboard` otherwise. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R26.** The rail button uses the Lucide clipboard-list icon, and a click on a row opens its session with `pocket.openConversation`. `settled`. Check: `overview-ui.test.ts`.
 - **R34.** A gate write that changes `on`, `cap`, or `uncapped` (the route, or a step that turns the gate off) sends the `todos-gate` event, and the overview reads its route again on it, so its rail badge follows without a reload. `settled`. Check: `gate.test.ts`, `overview-ui.test.ts`.
+- **R35.** The overview page filters by All, Unfinished, or Done and sorts by Newest or Oldest (the defaults are All and Newest), and an uncapped run stays listed and first under every filter and sort. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
+- **R36.** A row's title is `<title> -- <session id>` (`Session N` when the title is empty), and below it a bar shows the done/total percent (rounded to the nearest whole number) and `done/total`. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
+- **R37.** A row's task list is folded, collapsed by default, and a chevron beside the row toggles it without opening the session, while a click on the row itself opens the session. `settled`. Check: `overview-ui.test.ts`.
 
 ## Settings
 

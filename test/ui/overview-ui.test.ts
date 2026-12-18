@@ -180,7 +180,7 @@ after(async () => {
     server?.close();
 });
 
-it("shows the rows and their icons, the ∞ badge, a count badge, and opens a row's session", async () => {
+it("shows the rows and their icons, the ∞ badge, a folded list with a progress bar, and opens a row's session", async () => {
     const page: Page = await browser!.newPage();
     const failures: string[] = [];
     page.on("pageerror", (error) => failures.push(error.message));
@@ -194,16 +194,14 @@ it("shows the rows and their icons, the ∞ badge, a count badge, and opens a ro
     assert.equal((await rail()).badge, "∞");
     assert.ok((await rail()).iconPath.length > 0);
 
-    // One row for each session, in the route's order, with its title and its tasks.
+    // The settings gear stays at the top of the page.
+    assert.equal(await page.locator(".td-gear").count(), 1);
+
+    // One row for each session, with its title and its session id after it.
     assert.equal(await page.locator(".td-overview-row").count(), 2);
     assert.deepEqual(await page.$$eval(".td-overview-title", (nodes) => nodes.map((n) => n.textContent)), [
-        "Seven",
-        "Eight",
-    ]);
-    assert.deepEqual(await page.$$eval(".td-overview-task", (nodes) => nodes.map((n) => n.textContent.trim())), [
-        "✓ one",
-        "> two",
-        "three",
+        "Seven -- 7",
+        "Eight -- 8",
     ]);
 
     // Each row's icon follows its state, and the states differ.
@@ -217,9 +215,36 @@ it("shows the rows and their icons, the ∞ badge, a count badge, and opens a ro
     assert.equal(paths.length, 2);
     assert.ok(paths[0] && paths[1] && paths[0] !== paths[1]);
 
-    // A tap on a row opens the session that the row names.
+    // Each row's progress: 1 of 2 done and 0 of 1, as the bar's width, a percent and a fraction.
+    assert.deepEqual(await page.$$eval(".td-overview-percent", (nodes) => nodes.map((n) => n.textContent)), [
+        "50%",
+        "0%",
+    ]);
+    assert.deepEqual(await page.$$eval(".td-overview-fraction", (nodes) => nodes.map((n) => n.textContent)), [
+        "1/2",
+        "0/1",
+    ]);
+    assert.deepEqual(
+        await page.$$eval(".td-overview-track .td-fill", (nodes) => nodes.map((n) => (n as HTMLElement).style.width)),
+        ["50%", "0%"],
+    );
+
+    // The tasks are folded at first, and the chevron opens them without opening the session.
+    assert.equal(await page.locator(".td-overview-task").count(), 0);
+    assert.equal(await page.locator(".td-overview-chevron").first().getAttribute("aria-expanded"), "false");
+    await page.click(".td-overview-chevron");
+    assert.deepEqual(await page.$$eval(".td-overview-task", (nodes) => nodes.map((n) => n.textContent.trim())), [
+        "✓ one",
+        "> two",
+    ]);
+    assert.equal(await page.locator(".td-overview-chevron").first().getAttribute("aria-expanded"), "true");
+    assert.deepEqual(await page.evaluate(() => (window as any).__opened), []);
+
+    // A tap on the row opens the session that the row names, and the chevron folds the tasks again.
     await page.click(".td-overview-row");
     assert.deepEqual(await page.evaluate(() => (window as any).__opened), [7]);
+    await page.click(".td-overview-chevron");
+    assert.equal(await page.locator(".td-overview-task").count(), 0);
 
     // Another list change, with no uncapped run: the event reads again, and the badge is the count.
     await page.evaluate(() => {
@@ -299,6 +324,102 @@ it("refreshes the rail badge on a gate event, with no reload", async () => {
 
     // The open page's rows follow the same event: the row now shows the ∞ flag.
     assert.equal(await page.locator(".td-overview-flag").count(), 1);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("filters by All, Unfinished, Done, sorts Newest and Oldest, and pins an uncapped run under each", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-overview-row");
+
+    // 3 sessions: 9 is uncapped and has no title, 7 still holds work, 8 is finished.
+    await page.evaluate(() => {
+        (window as any).__answer = {
+            rows: [
+                {
+                    session: 9,
+                    title: "",
+                    tasks: [{ text: "nine", status: "pending" }],
+                    unfinished: 1,
+                    uncapped: true,
+                    updatedAt: 300,
+                    state: "clipboard",
+                },
+                {
+                    session: 7,
+                    title: "Seven",
+                    tasks: [
+                        { text: "one", status: "done" },
+                        { text: "two", status: "active" },
+                    ],
+                    unfinished: 1,
+                    uncapped: false,
+                    updatedAt: 100,
+                    state: "clipboard-clock",
+                },
+                {
+                    session: 8,
+                    title: "Eight",
+                    tasks: [{ text: "three", status: "done" }],
+                    unfinished: 0,
+                    uncapped: false,
+                    updatedAt: 50,
+                    state: "clipboard-check",
+                },
+            ],
+            badge: "∞",
+        };
+        (window as any).__fire("todos");
+    });
+    await page.waitForFunction(() => document.querySelectorAll(".td-overview-row").length === 3);
+
+    // The row's session id is the data attribute, so the order reads without the title text.
+    const order = () =>
+        page.$$eval(".td-overview-row", (nodes) => nodes.map((n) => Number((n as HTMLElement).dataset.session)));
+    const press = (group: string, name: string) =>
+        page.getByRole("group", { name: group }).getByRole("button", { name }).click();
+    const pressed = (group: string, name: string) =>
+        page.getByRole("group", { name: group }).getByRole("button", { name }).getAttribute("aria-pressed");
+
+    // The defaults are All and Newest: uncapped first, then the latest activity.
+    assert.deepEqual(await order(), [9, 7, 8]);
+    assert.equal(await pressed("Filter", "All"), "true");
+    assert.equal(await pressed("Sort", "Newest"), "true");
+
+    // An empty title falls back to the session's number, and the id still follows it.
+    assert.deepEqual(await page.$$eval(".td-overview-title", (nodes) => nodes.map((n) => n.textContent)), [
+        "Session 9 -- 9",
+        "Seven -- 7",
+        "Eight -- 8",
+    ]);
+
+    // Unfinished keeps the sessions still holding work, and the uncapped run.
+    await press("Filter", "Unfinished");
+    assert.deepEqual(await order(), [9, 7]);
+    assert.equal(await pressed("Filter", "Unfinished"), "true");
+    assert.equal(await pressed("Filter", "All"), "false");
+
+    // Done keeps the finished sessions, and still the uncapped run: a hidden run is one that is forgotten.
+    await press("Filter", "Done");
+    assert.deepEqual(await order(), [9, 8]);
+
+    // Oldest reverses the activity order, under the pinned run.
+    await press("Filter", "All");
+    await press("Sort", "Oldest");
+    assert.deepEqual(await order(), [9, 8, 7]);
+    assert.equal(await pressed("Sort", "Newest"), "false");
+
+    // Every filter under Oldest still starts with the uncapped run.
+    for (const filter of ["Unfinished", "Done", "All"]) {
+        await press("Filter", filter);
+        assert.equal((await order())[0], 9, `uncapped not first under ${filter}`);
+    }
 
     assert.deepEqual(failures, []);
 

@@ -1,6 +1,6 @@
 // Tasks' overview: the rail button, its badge, and the page that lists every visible session's task list. index.js
 // calls setupOverview with `pocket` beside its own setup, so one browser module serves both. A tap on a row opens
-// that session.
+// that session; the chevron beside it folds its tasks.
 
 // The icons are the Lucide ones, 24×24 stroked paths, drawn here because the app's own icon names have no
 // clipboard-list. Each comment names the Lucide icon it draws.
@@ -23,11 +23,54 @@ const CLIPBOARD_CLOCK =
 const CLIPBOARD_CHECK =
     "M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2M9 2h6a1 1 0 011 1v2a1 1 0 01-1 1H9a1 1 0 01-1-1V3a1 1 0 011-1zM9 14l2 2 4-4";
 
+/** Lucide `chevron-right`: the task list is folded. */
+const CHEVRON_RIGHT = "m9 18 6-6-6-6";
+
+/** Lucide `chevron-down`: the task list is open. */
+const CHEVRON_DOWN = "m6 9 6 6 6-6";
+
 /** The icon of each row state, by the state's name that the route answers. */
 const ROW_ICONS = {
     "clipboard-check": CLIPBOARD_CHECK,
     "clipboard-clock": CLIPBOARD_CLOCK,
     clipboard: CLIPBOARD,
+};
+
+/** The page's filter buttons, in their order: every row, the runs still holding work, the finished ones. */
+const FILTERS = [
+    ["all", "All"],
+    ["unfinished", "Unfinished"],
+    ["done", "Done"],
+];
+
+/** The page's sort buttons, in their order: the latest session activity first, or the earliest. */
+const SORTS = [
+    ["newest", "Newest"],
+    ["oldest", "Oldest"],
+];
+
+// The page is plain JS, served as it is, so it cannot import the route's TS helpers: these 3 copies are the page's
+// own. The unit test pins the TS ones, and the UI test pins these in a browser.
+
+/**
+ * The rows the filter keeps: an uncapped run under every filter, since a hidden run is one the person can forget
+ * to stop, and the other rows by whether work remains.
+ */
+const keepsRow = (row, filter) =>
+    filter === "all" || row.uncapped || (filter === "unfinished" ? row.unfinished > 0 : row.unfinished === 0);
+
+/** Uncapped first, then the chosen direction on the session's activity, then the id: always 1 order. */
+const compareRows = (order) => (a, b) =>
+    Number(b.uncapped) - Number(a.uncapped) ||
+    (order === "oldest" ? a.updatedAt - b.updatedAt : b.updatedAt - a.updatedAt) ||
+    b.session - a.session;
+
+/** Done and total, and the bar's width: the percent rounded to the nearest whole number. */
+const progressOf = (tasks) => {
+    const total = tasks.length;
+    const done = tasks.filter((task) => task.status === "done").length;
+
+    return { done, total, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
 };
 
 export default function setupOverview(pocket) {
@@ -61,9 +104,13 @@ export default function setupOverview(pocket) {
         );
     };
 
-    /** The page: a row for each session with a task list, its tasks, and how many are unfinished. */
+    /** The page: a row for each session with a task list, its progress, and its tasks under a chevron. */
     function Overview() {
         const [state, setState] = useState(shown);
+        const [filter, setFilter] = useState("all");
+        const [sort, setSort] = useState("newest");
+        // Folded by default: the page is a list of sessions, and each task list opens on demand.
+        const [unfolded, setUnfolded] = useState(() => new Set());
 
         useEffect(() => {
             setState(shown);
@@ -74,33 +121,125 @@ export default function setupOverview(pocket) {
             return () => listeners.delete(setState);
         }, []);
 
-        if (state.rows.length === 0) {
-            return html`<div class="td-overview">
-                <div class="td-overview-bar">
-                    ${
-                        state.error === null
-                            ? html`<p class="muted small">No session has a task list.</p>`
-                            : html`<p class="td-error small" role="alert">${state.error}</p>`
-                    }
+        const toggle = (session) => {
+            setUnfolded((was) => {
+                const next = new Set(was);
+
+                if (next.has(session)) {
+                    next.delete(session);
+                } else {
+                    next.add(session);
+                }
+
+                return next;
+            });
+        };
+
+        // The route's rows, then the page's filter and order: the route never filters, since the badge counts
+        // every session it listed. filter() is a new array, so sort() here changes nothing else.
+        const rows = state.rows.filter((row) => keepsRow(row, filter)).sort(compareRows(sort));
+
+        const chips = (values, current, pick, label) =>
+            html`<div class="td-overview-chips" role="group" aria-label=${label}>
+                ${values.map(
+                    ([value, text]) =>
+                        html`<button
+                            class="td-chip"
+                            type="button"
+                            aria-pressed=${current === value ? "true" : "false"}
+                            onClick=${() => pick(value)}
+                        >
+                            ${text}
+                        </button>`,
+                )}
+            </div>`;
+
+        /** One session: the chevron that folds its tasks, the row that opens it, and the tasks when open. */
+        const rowView = (row) => {
+            const open = unfolded.has(row.session);
+            const bar = progressOf(row.tasks);
+
+            return html`<li class="td-overview-item">
+                <div class="td-overview-line">
                     <button
-                        class="td-gear"
+                        class="td-overview-chevron"
                         type="button"
-                        aria-label="Tasks settings"
-                        title="Tasks settings"
-                        onClick=${() => settings.open()}
+                        aria-expanded=${open ? "true" : "false"}
+                        aria-label=${open ? "Hide tasks" : "Show tasks"}
+                        title=${open ? "Hide tasks" : "Show tasks"}
+                        onClick=${() => toggle(row.session)}
                     >
-                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d=${GEAR} /></svg>
+                        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                            <path d=${open ? CHEVRON_DOWN : CHEVRON_RIGHT} />
+                        </svg>
+                    </button>
+                    <button
+                        class="td-overview-row"
+                        type="button"
+                        data-session=${row.session}
+                        onClick=${() => pocket.openConversation(row.session)}
+                    >
+                        <span class="td-overview-icon" data-state=${row.state}>
+                            <${Icon} path=${ROW_ICONS[row.state]} size=${18} />
+                        </span>
+                        <span class="td-overview-main">
+                            <span class="td-overview-title"
+                                >${row.title || `Session ${row.session}`} -- ${row.session}</span
+                            >
+                            <span class="td-overview-progress">
+                                <span class="td-bar td-overview-track" aria-hidden="true">
+                                    <span class="td-fill" style=${`width: ${bar.percent}%`}></span>
+                                </span>
+                                <span class="td-overview-percent">${bar.percent}%</span>
+                                <span class="td-overview-fraction">${bar.done}/${bar.total}</span>
+                            </span>
+                        </span>
+                        ${row.uncapped ? html`<span class="td-overview-flag" title="Uncapped run">∞</span>` : null}
                     </button>
                 </div>
-            </div>`;
+                ${
+                    open
+                        ? html`<ul class="td-overview-tasks">
+                              ${row.tasks.map(
+                                  (task) =>
+                                      html`<li class=${`td-overview-task td-${task.status}`}>
+                                          ${task.status === "done" ? "✓ " : task.status === "active" ? "> " : ""}${
+                                              task.text
+                                          }
+                                      </li>`,
+                              )}
+                          </ul>`
+                        : null
+                }
+            </li>`;
+        };
+
+        let body;
+
+        if (state.rows.length === 0) {
+            body = state.error === null ? html`<p class="muted small">No session has a task list.</p>` : null;
+        } else if (rows.length === 0) {
+            body = html`<p class="muted small">No session matches this filter.</p>`;
+        } else {
+            body = html`<ul class="td-overview-list">
+                ${rows.map(rowView)}
+            </ul>`;
         }
 
         return html`<div class="td-overview">
             <div class="td-overview-bar">
-                <p class="td-overview-head muted small">
-                    ${state.rows.length === 1 ? "1 session with tasks" : `${state.rows.length} sessions with tasks`}
-                    ${state.badge === "∞" ? " · an uncapped run" : ""}
-                </p>
+                ${
+                    state.rows.length === 0
+                        ? null
+                        : html`<p class="td-overview-head muted small">
+                              ${
+                                  state.rows.length === 1
+                                      ? "1 session with tasks"
+                                      : `${state.rows.length} sessions with tasks`
+                              }
+                              ${state.badge === "∞" ? " · an uncapped run" : ""}
+                          </p>`
+                }
                 <button
                     class="td-gear"
                     type="button"
@@ -111,34 +250,14 @@ export default function setupOverview(pocket) {
                     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d=${GEAR} /></svg>
                 </button>
             </div>
-            <ul class="td-overview-list">
-                ${state.rows.map(
-                    (row) =>
-                        html`<li>
-                            <button class="td-overview-row" onClick=${() => pocket.openConversation(row.session)}>
-                                <span class="td-overview-icon" data-state=${row.state}>
-                                    <${Icon} path=${ROW_ICONS[row.state]} size=${18} />
-                                </span>
-                                <span class="td-overview-main">
-                                    <span class="td-overview-title">${row.title || `Session ${row.session}`}</span>
-                                    <span class="td-overview-tasks">
-                                        ${row.tasks.map(
-                                            (task) =>
-                                                html`<span class=${`td-overview-task td-${task.status}`}>
-                                                    ${task.status === "done" ? "✓ " : task.status === "active" ? "> " : ""}${task.text}
-                                                </span>`,
-                                        )}
-                                    </span>
-                                </span>
-                                <span class="td-overview-count">
-                                    ${row.unfinished === 0 ? "done" : `${row.unfinished} left`}
-                                </span>
-                                ${row.uncapped ? html`<span class="td-overview-flag" title="Uncapped run">∞</span>` : null}
-                            </button>
-                        </li>`,
-                )}
-            </ul>
-            ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
+            ${
+                state.rows.length === 0
+                    ? null
+                    : html`<div class="td-overview-controls">
+                          ${chips(FILTERS, filter, setFilter, "Filter")} ${chips(SORTS, sort, setSort, "Sort")}
+                      </div>`
+            }
+            ${body} ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
         </div>`;
     }
 

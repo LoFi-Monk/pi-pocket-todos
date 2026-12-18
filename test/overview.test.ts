@@ -5,7 +5,7 @@ import { describe as group, it } from "node:test";
 
 import createTodos from "../todos.ts";
 import type { Task } from "../todos/core.ts";
-import { overviewBadge, rowState, sortRows } from "../todos/overview.ts";
+import { filterRows, overviewBadge, progressOf, rowState, sortRows } from "../todos/overview.ts";
 import type { OverviewRow } from "../todos/overview.ts";
 
 type Route = (request: unknown) => Promise<unknown>;
@@ -166,8 +166,100 @@ group("sortRows", () => {
             [1, 2],
         );
     });
+
+    it("Oldest reverses the activity order", () => {
+        assert.deepEqual(
+            sortRows([row(1, false, 100), row(2, false, 300), row(3, false, 200)], "oldest").map(
+                (each) => each.session,
+            ),
+            [1, 3, 2],
+        );
+    });
+
+    it("still puts an uncapped run first under Oldest", () => {
+        assert.deepEqual(
+            sortRows([row(1, false, 100), row(2, true, 900), row(3, false, 300)], "oldest").map((each) => each.session),
+            [2, 1, 3],
+        );
+    });
+
+    it("ends a tie by session id under Oldest too, so the answer has 1 order", () => {
+        assert.deepEqual(
+            sortRows([row(7, false, 100), row(9, false, 100)], "oldest").map((each) => each.session),
+            [9, 7],
+        );
+    });
 });
 
+group("progressOf", () => {
+    const tasks = (...statuses: Task["status"][]): Task[] =>
+        statuses.map((status, index) => ({ text: `task ${index}`, status }));
+
+    it("counts the done tasks and the total", () => {
+        assert.deepEqual(progressOf(tasks("done", "active", "pending", "done")), {
+            done: 2,
+            total: 4,
+            percent: 50,
+        });
+    });
+
+    it("rounds the percent to the nearest whole number", () => {
+        assert.equal(progressOf(tasks("done", "pending", "pending")).percent, 33);
+        assert.equal(progressOf(tasks("done", "done", "pending")).percent, 67);
+    });
+
+    it("is 100% when every task is done", () => {
+        assert.equal(progressOf(tasks("done", "done")).percent, 100);
+    });
+
+    it("is 0% for an empty list, never a division by zero", () => {
+        assert.deepEqual(progressOf([]), { done: 0, total: 0, percent: 0 });
+    });
+});
+
+group("filterRows", () => {
+    const row = (session: number, unfinished: number, uncapped = false): OverviewRow => ({
+        session,
+        title: `session ${session}`,
+        tasks: [{ text: "a", status: unfinished === 0 ? "done" : "pending" }],
+        unfinished,
+        uncapped,
+        updatedAt: 0,
+        state: "clipboard",
+    });
+
+    it("keeps every row for All", () => {
+        assert.deepEqual(
+            filterRows([row(1, 0), row(2, 3)], "all").map((each) => each.session),
+            [1, 2],
+        );
+    });
+
+    it("keeps only the sessions still holding work for Unfinished", () => {
+        assert.deepEqual(
+            filterRows([row(1, 0), row(2, 3)], "unfinished").map((each) => each.session),
+            [2],
+        );
+    });
+
+    it("keeps only the finished sessions for Done", () => {
+        assert.deepEqual(
+            filterRows([row(1, 0), row(2, 3)], "done").map((each) => each.session),
+            [1],
+        );
+    });
+
+    it("keeps an uncapped run under every filter, so it is never forgotten", () => {
+        const rows = [row(1, 0), row(2, 3), row(3, 3, true)];
+
+        for (const filter of ["all", "unfinished", "done"] as const) {
+            assert.ok(
+                filterRows(rows, filter).some((each) => each.session === 3),
+                `uncapped missing under ${filter}`,
+            );
+        }
+    });
+});
 group("the overview route", () => {
     it("lists the visible sessions that have a task list, and no other", async () => {
         const lists = new Map<number, Stored>([
