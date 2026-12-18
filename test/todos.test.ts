@@ -217,6 +217,12 @@ group("the todos section", () => {
     const sectionOf = (extension: ReturnType<typeof fakeWeb>["extension"]) =>
         extension.sections!.find((each) => each.key === "todos")!;
 
+    // The guide and the revision line as the section gives them, verbatim: the rule for every request, then the
+    // list, then the number that Pi passes to the next write.
+    const GUIDE =
+        "Current session task list. This section refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and `todo_write` result. Use the list as the plan for multi-step work; the person's latest message decides what to do now. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
+    const revision = (rev: number) => `Current revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.`;
+
     // The section's input as Pi Pocket gives it, and what it asked the document reader for.
     const render = async (lists: Map<number, Stored> = new Map(), conversation = 7, context = {}) => {
         const calls: unknown[][] = [];
@@ -239,10 +245,20 @@ group("the todos section", () => {
         const { text } = await render();
 
         // The full text, pinned: the guide, no marker lines, and the revision that Pi passes.
-        assert.equal(
-            text,
-            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.\n\nList revision: 0. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.",
-        );
+        assert.equal(text, `${GUIDE}\n\n${revision(0)}`);
+    });
+
+    it("opens with the current-list rule, so the latest chat and the live list win", async () => {
+        const { text } = await render();
+
+        assert.ok(text!.startsWith("Current session task list. This section refreshes before every request."));
+        assert.match(text!, /supersede every earlier task list, answer, and `todo_write` result/);
+        assert.match(text!, /the person's latest message decides what to do now/);
+        // The trigger to execute stays: the list is worked in order, and a test comes before any fence.
+        assert.match(text!, /Work the list in order, mark the task you are on active/);
+        assert.match(text!, /Test before any fence\./);
+        // The short revision line closes the text.
+        assert.match(text!, /Current revision: 0\. Pass this number as `rev` to `todo_write`\.$/);
     });
 
     it("shows this session's list with a marker for each status", async () => {
@@ -264,10 +280,7 @@ group("the todos section", () => {
 
         const first = await render(lists, 7, context);
 
-        assert.equal(
-            first.text,
-            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\nList revision: 0. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.",
-        );
+        assert.equal(first.text, `${GUIDE}\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\n${revision(0)}`);
         // It reads this module's document, for the session that asks, with the context of the request.
         assert.equal(first.calls.length, 1);
         assert.equal((first.calls[0][0] as { definition: { kind: string } }).definition.kind, "x.todos.list");
@@ -280,7 +293,7 @@ group("the todos section", () => {
     it("carries the list revision, so Pi can pass it to todo_write", async () => {
         const lists = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 4 }]]);
 
-        assert.match((await render(lists)).text!, /List revision: 4\./);
+        assert.match((await render(lists)).text!, /Current revision: 4\./);
     });
 
     it("gives the same text while the list is unchanged", async () => {

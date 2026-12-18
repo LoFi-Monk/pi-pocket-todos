@@ -133,7 +133,7 @@ export function describe(items: Task[]): string {
  * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
  */
 const GUIDE =
-    "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
+    "Current session task list. This section refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and `todo_write` result. Use the list as the plan for multi-step work; the person's latest message decides what to do now. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
 
 /**
  * The section's text for a list: the guide always, then the list when it has tasks, and the revision. It is a
@@ -144,7 +144,7 @@ function sectionText(items: Task[], rev: number): string {
     const list = items.length === 0 ? "" : `\n\n${describe(items)}`;
 
     // The revision rides with the text, so Pi can pass it to todo_write. A write with another one is refused.
-    return `${GUIDE}${list}\n\nList revision: ${rev}. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.`;
+    return `${GUIDE}${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.`;
 }
 
 export default function createTodos(_host: unknown, web: Web) {
