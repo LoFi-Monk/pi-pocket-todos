@@ -341,7 +341,7 @@ group("the todos section", () => {
         assert.equal(off.text, `${GUIDE}\n\n1 task, 0 done:\n[>] one\n\n${revision(2)}`);
         assert.equal(
             on.text,
-            `${off.text}\n\nWork until done is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.`,
+            `${off.text}\n\nKeep going is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.`,
         );
     });
 

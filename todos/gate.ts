@@ -1,5 +1,5 @@
 /**
- * Work until done: the opt-in gate that sends Pi on after an answer while tasks remain. It has its own
+ * Keep going: the opt-in gate that sends Pi on after an answer while tasks remain. It has its own
  * conversation-scoped document for its settings and for what a run has done, a generation hook that asks for the
  * continuation, and the routes that the panel reads and writes it with. It never touches the task list or its shape.
  */
@@ -153,7 +153,7 @@ export function nextStep(step: Step): { go: boolean; state: RunState } {
 export function continueMessage(count: number, gate: GateState): string {
     const limit = gate.uncapped ? `continuation ${count}, uncapped` : `continuation ${count} of ${gate.cap}`;
 
-    return `Tasks remain on your task list. Continue with the next task, in order, and mark each task done as soon as it is finished. Work until done: ${limit}.`;
+    return `Tasks remain on your task list. Continue with the next task, in order, and mark each task done as soon as it is finished. Keep going: ${limit}.`;
 }
 
 /** A harness-written block's diagnostic code, and the plan mode reason's first words (plan.ts). */

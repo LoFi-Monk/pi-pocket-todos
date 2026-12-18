@@ -23,7 +23,7 @@ const GUIDE =
  * It holds no number, so changing the cap does not change the text.
  */
 const GATE_ON =
-    "Work until done is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.";
+    "Keep going is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.";
 
 /**
  * The section's text for a list: the guide always, then the list when it has tasks, the revision, and the gate's
