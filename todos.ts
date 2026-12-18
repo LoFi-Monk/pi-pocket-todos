@@ -6,7 +6,7 @@
 import { defineExtension } from "@earendil-works/pi-durable";
 
 import type { Host, Web } from "./_pocket.d.ts";
-import { gateHook, GateStep, registerGateRoutes } from "./todos/gate.ts";
+import { gateHook, gateStep, registerGateRoutes } from "./todos/gate.ts";
 import { registerOverviewRoute } from "./todos/overview.ts";
 import { todosSection } from "./todos/prompt.ts";
 import { registerSettingsRoutes } from "./todos/settings.ts";
@@ -20,6 +20,8 @@ export default function createTodos(host: Host, web: Web) {
     web.client("todos", { access: "owner" });
 
     const tool = todoWrite(web);
+    // One step task, for both the hook's requests and the extension's list: they must be the same task.
+    const step = gateStep(web);
     registerRoutes(web);
     registerGateRoutes(web);
     registerOverviewRoute(web);
@@ -30,8 +32,8 @@ export default function createTodos(host: Host, web: Web) {
         tools: [tool],
         sections: [todosSection()],
         // The step task is the gate's only writer: a hook reads documents, and a task it asks for commits.
-        tasks: [GateStep],
+        tasks: [step],
         // The gate reads the host for a spend limit, so it stops when the session is held back.
-        hooks: [gateHook(host)],
+        hooks: [gateHook(host, step)],
     });
 }

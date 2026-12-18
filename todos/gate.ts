@@ -23,6 +23,12 @@ import type { Settings } from "./settings.ts";
 export type GateState = { on: boolean; cap: number; uncapped: boolean };
 
 /**
+ * The event that a gate change sends to the browser module: the overview's rail badge reads the gate, so it must
+ * hear of a cap, uncapped, or on/off change without a reload. The name follows `todos-settings`.
+ */
+export const GATE_EVENT = "todos-gate";
+
+/**
  * What one arming of the gate remembers, under the gate's `run`: how many continuations the loop took, and the last
  * answers that got one. It is not keyed by the run's task: a continuation hands the run to a new generation task
  * (Pi Durable's `handOver`), so the task id changes at every answer. The loop's reset points are the gate going on
@@ -169,83 +175,108 @@ export type GateStepInput = { disarm?: true };
  *
  * The state is in a document, not in `api.memo`, because a memo is first-write-wins: a second write to a name does
  * nothing (TaskRuntime.memo says so), so a count kept there would stop at 1 and the cap would never be reached.
+ *
+ * It is built with the extension's `web`, because a task has no event sender of its own and a step that turns the
+ * gate off (a plan-mode block, a turned-off feature) must tell the overview's rail.
  */
-export const GateStep = defineTask<GateStepInput, { phase: "decide" }, YieldDecision | null>({
-    name: "todos.gate-step",
-    version: 1,
-    initial: () => ({ phase: "decide" }),
-    phases: {
-        decide: async (task, runtime, context) => {
-            const conversation = runtime.conversationId;
-            // The settings decide whether the gate feature is on at all, and what a new run starts with.
-            const settings = settingsOf(await runtime.snapshot(SettingsDoc, conversation, context));
-            // The answer comes from the live state, which the commit cannot read.
-            const live = await runtime.snapshot(LiveDoc, conversation, context);
-            const answer = live?.run?.yield?.answer;
-            const list = await runtime.snapshot(Tasks, conversation, context);
-            const remaining = (list?.items ?? []).filter((each) => each.status !== "done").length;
+export function gateStep(web: Web) {
+    return defineTask<GateStepInput, { phase: "decide" }, YieldDecision | null>({
+        name: "todos.gate-step",
+        version: 1,
+        initial: () => ({ phase: "decide" }),
+        phases: {
+            decide: async (task, runtime, context) => {
+                const conversation = runtime.conversationId;
+                // The settings decide whether the gate feature is on at all, and what a new run starts with.
+                const settings = settingsOf(await runtime.snapshot(SettingsDoc, conversation, context));
+                // The answer comes from the live state, which the commit cannot read.
+                const live = await runtime.snapshot(LiveDoc, conversation, context);
+                const answer = live?.run?.yield?.answer;
+                const list = await runtime.snapshot(Tasks, conversation, context);
+                const remaining = (list?.items ?? []).filter((each) => each.status !== "done").length;
+                // The gate as it stands after a turn-off, when it was on: what the tabs must hear, sent after the
+                // commit, so a rolled-back commit sends nothing.
+                let changed: GateState | undefined;
 
-            await runtime.commit(async (tx) => {
-                const doc = await tx.doc(GateDoc, conversation);
+                const decision = await runtime.commit(async (tx) => {
+                    const doc = await tx.doc(GateDoc, conversation);
 
-                if (task.input.disarm === true) {
                     // The same end as Stop loop: the gate goes off, and the next arming starts a new loop.
-                    doc.on = false;
-                    doc.run = emptyRun();
+                    const turnOff = () => {
+                        const wasOn = doc.on === true;
+                        doc.on = false;
+                        doc.run = emptyRun();
 
-                    return terminal(null);
+                        if (wasOn) {
+                            changed = gateOf(doc, startGate(settings));
+                        }
+                    };
+
+                    if (task.input.disarm === true) {
+                        turnOff();
+
+                        return terminal(null);
+                    }
+
+                    if (!settings.gate) {
+                        // The feature is off: no continuation, and a gate left on is cleared as Stop loop does.
+                        turnOff();
+
+                        return terminal(null);
+                    }
+
+                    if (!doc.on) {
+                        return terminal(null);
+                    }
+
+                    // Nothing is left: the loop is over, so the next one starts with a fresh count.
+                    if (remaining === 0) {
+                        doc.run = emptyRun();
+
+                        return terminal(null);
+                    }
+
+                    // A gate that was never set takes the cap and uncapped flag of the settings' defaults.
+                    const gate = gateOf(doc, startGate(settings));
+                    const step = nextStep({
+                        gate,
+                        state: doc.run ?? emptyRun(),
+                        answer: answer === undefined ? undefined : String(answer),
+                        remaining,
+                    });
+
+                    if (!step.go) {
+                        return terminal(null);
+                    }
+
+                    doc.cap = gate.cap;
+                    doc.uncapped = gate.uncapped;
+                    doc.run = step.state;
+
+                    return terminal({ continue: continueMessage(step.state.count, gate) });
+                }, context);
+
+                if (changed !== undefined) {
+                    web.send(GATE_EVENT, { conversation, gate: changed });
                 }
 
-                if (!settings.gate) {
-                    // The feature is off: no continuation, and a gate left on is cleared as Stop loop does.
-                    doc.on = false;
-                    doc.run = emptyRun();
-
-                    return terminal(null);
-                }
-
-                if (!doc.on) {
-                    return terminal(null);
-                }
-
-                // Nothing is left: the loop is over, so the next one starts with a fresh count.
-                if (remaining === 0) {
-                    doc.run = emptyRun();
-
-                    return terminal(null);
-                }
-
-                // A gate that was never set takes the cap and uncapped flag of the settings' defaults.
-                const gate = gateOf(doc, startGate(settings));
-                const step = nextStep({
-                    gate,
-                    state: doc.run ?? emptyRun(),
-                    answer: answer === undefined ? undefined : String(answer),
-                    remaining,
-                });
-
-                if (!step.go) {
-                    return terminal(null);
-                }
-
-                doc.cap = gate.cap;
-                doc.uncapped = gate.uncapped;
-                doc.run = step.state;
-
-                return terminal({ continue: continueMessage(step.state.count, gate) });
-            }, context);
+                return decision;
+            },
         },
-    },
-    abort: (_task, runtime, context) =>
-        runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
-});
+        abort: (_task, runtime, context) =>
+            runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+    });
+}
+
+/** The step task that `gateStep` builds: the hook asks for this very task, the one the extension registers. */
+type GateStepTask = ReturnType<typeof gateStep>;
 
 /**
  * The generation hook. `onYield` asks for a step while the gate is on, the run is not aborted, and the host holds
  * nothing back; `afterTools` reads the round's tool results, and a call that plan mode blocked asks for a step that
  * disarms the run.
  */
-export function gateHook(host: Host) {
+export function gateHook(host: Host, step: GateStepTask) {
     return hook(GenerationTask, {
         // A block is an error result that the harness writes, with a `blocked` diagnostic (hooks.md). Plan mode
         // blocks a call with a reason that starts "Plan mode is on:", so the message tells it from another hook's
@@ -270,7 +301,7 @@ export function gateHook(host: Host) {
                 );
 
                 if (blocked) {
-                    return { tasks: [hookTask(GateStep, { disarm: true })] };
+                    return { tasks: [hookTask(step, { disarm: true })] };
                 }
             }
 
@@ -289,7 +320,7 @@ export function gateHook(host: Host) {
                 return undefined;
             }
 
-            return { kind: "tasks", tasks: [hookTask(GateStep, {})] };
+            return { kind: "tasks", tasks: [hookTask(step, {})] };
         },
     });
 }
@@ -328,8 +359,10 @@ export function registerGateRoutes(web: Web) {
 
         // The 3 settings are written, never the loop state, except that turning the gate on or off starts a new
         // loop: the count and the ring belong to one arming. The last choice wins for a switch, so there is no revision.
-        return request.commit(async (tx) => {
+        let changed = false;
+        const saved = await request.commit(async (tx) => {
             const doc = await tx.doc(GateDoc, conversation);
+            changed = doc.on !== next.on || doc.cap !== next.cap || doc.uncapped !== next.uncapped;
 
             if (doc.on !== next.on) {
                 doc.run = emptyRun();
@@ -339,5 +372,13 @@ export function registerGateRoutes(web: Web) {
 
             return next;
         });
+
+        // A write that changed nothing sends nothing, so a saved form is not a refresh. The overview's badge
+        // reads the gate, so the tabs hear a real change without a reload.
+        if (changed) {
+            web.send(GATE_EVENT, { conversation, gate: saved });
+        }
+
+        return saved;
     });
 }

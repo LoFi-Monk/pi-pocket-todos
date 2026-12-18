@@ -117,7 +117,7 @@ const PAGE = `<!doctype html>
             window.__page = pageSpec;
             window.__opened = opened;
             window.__styles = styles;
-            window.__fire = (name) => handlers.get(name)?.();
+            window.__fire = (name, data) => handlers.get(name)?.(data);
         </script>
     </body>
 </html>
@@ -243,6 +243,63 @@ it("shows the rows and their icons, the ∞ badge, a count badge, and opens a ro
     await page.waitForFunction(() => document.querySelectorAll(".td-overview-row").length === 1);
 
     // A throw in the page would show here, not as a silent missing row.
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("refreshes the rail badge on a gate event, with no reload", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-overview-row");
+
+    // The gate stays capped: a list event shows the count.
+    await page.evaluate(() => {
+        (window as any).__answer = {
+            rows: [
+                {
+                    session: 8,
+                    title: "Eight",
+                    tasks: [{ text: "three", status: "pending" }],
+                    unfinished: 1,
+                    uncapped: false,
+                    updatedAt: 50,
+                    state: "clipboard",
+                },
+            ],
+            badge: 1,
+        };
+        (window as any).__fire("todos");
+    });
+    await page.waitForFunction(() => (window as any).__rail?.badge === 1);
+
+    // The person turns the gate on uncapped: only the gate event arrives, and the rail badge becomes ∞ with no
+    // reload.
+    await page.evaluate(() => {
+        (window as any).__answer = {
+            rows: [
+                {
+                    session: 8,
+                    title: "Eight",
+                    tasks: [{ text: "three", status: "pending" }],
+                    unfinished: 1,
+                    uncapped: true,
+                    updatedAt: 50,
+                    state: "clipboard",
+                },
+            ],
+            badge: "∞",
+        };
+        (window as any).__fire("todos-gate", { conversation: 8, gate: { on: true, cap: 5, uncapped: true } });
+    });
+    await page.waitForFunction(() => (window as any).__rail?.badge === "∞");
+
+    // The open page's rows follow the same event: the row now shows the ∞ flag.
+    assert.equal(await page.locator(".td-overview-flag").count(), 1);
+
     assert.deepEqual(failures, []);
 
     await page.close();

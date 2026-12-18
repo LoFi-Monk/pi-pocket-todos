@@ -43,6 +43,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R24.** A run is uncapped when its gate is on and uncapped; the rail badge shows `∞` when any listed run is uncapped, and otherwise the number of listed sessions with unfinished tasks. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R25.** A row's state is `clipboard-check` when every task is done, `clipboard-clock` when a task is active, and `clipboard` otherwise. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R26.** The rail button uses the Lucide clipboard-list icon, and a click on a row opens its session with `pocket.openConversation`. `settled`. Check: `overview-ui.test.ts`.
+- **R34.** A gate write that changes `on`, `cap`, or `uncapped` (the route, or a step that turns the gate off) sends the `todos-gate` event, and the overview reads its route again on it, so its rail badge follows without a reload. `settled`. Check: `gate.test.ts`, `overview-ui.test.ts`.
 
 ## Settings
 

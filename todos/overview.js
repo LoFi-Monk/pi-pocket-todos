@@ -173,7 +173,9 @@ export default function setupOverview(pocket) {
     settings.subscribe(applyOverview);
     applyOverview(settings.current());
 
-    // A list change is the event that the tabs already get: it is the cue to read the overview again.
+    // A list change or a gate change is the cue to read the overview again: the rail badge follows both, so a cap
+    // change or a gate turned on or off shows without a reload.
     pocket.on("todos", () => load());
+    pocket.on("todos-gate", () => load());
     load();
 }

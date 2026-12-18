@@ -56,6 +56,7 @@ function fakeWeb(options: Options = {}) {
     const memos = new Map<string, unknown>();
     const routes = new Map<string, Route>();
     const entries = options.entries ?? new Map<number, unknown>();
+    const sent: { name: string; data: unknown }[] = [];
     let outcome: unknown;
 
     const web = {
@@ -63,7 +64,9 @@ function fakeWeb(options: Options = {}) {
         route(method: string, path: string, handler: Route) {
             routes.set(`${method} ${path}`, handler);
         },
-        send() {},
+        send(name: string, data: unknown) {
+            sent.push({ name, data });
+        },
         error(status: number, message: string) {
             return Object.assign(new Error(message), { status });
         },
@@ -158,6 +161,7 @@ function fakeWeb(options: Options = {}) {
         key,
         routes,
         entries,
+        sent,
         api,
         handlers,
         context,
@@ -400,6 +404,8 @@ group("the step task", () => {
             outcome: { status: "completed", result: { continue: continueMessage(1, ON) } },
         });
         assert.deepEqual(gateDoc(fake).run, { count: 1, answers: ["42"] });
+        // A continuation keeps the gate as it was: no gate event.
+        assert.deepEqual(fake.sent, []);
     });
 
     it("counts past 1 and stops at the cap, so a later write lands", async () => {
@@ -478,6 +484,10 @@ group("the step task", () => {
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
         assert.equal(gateDoc(fake).on, false);
         assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
+        // The gate went off behind the panel's back, so the tabs hear it.
+        assert.deepEqual(fake.sent, [
+            { name: "todos-gate", data: { conversation: 7, gate: { on: false, cap: 5, uncapped: false } } },
+        ]);
     });
 
     it("takes the settings' cap for a gate that never set one", async () => {
@@ -550,6 +560,10 @@ group("the step task", () => {
         // The same end as Stop loop: the gate is off, and the loop state is cleared.
         assert.equal(gateDoc(fake).on, false);
         assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
+        // The overview's badge reads the gate, so the disarm is sent to the tabs.
+        assert.deepEqual(fake.sent, [
+            { name: "todos-gate", data: { conversation: 7, gate: { on: false, cap: 5, uncapped: false } } },
+        ]);
 
         // Then the hook asks for nothing, whatever the ring would say.
         fake.setLive(43);
@@ -574,6 +588,40 @@ group("the gate routes", () => {
 
         assert.deepEqual(await routes.get("POST tasks/:conversation/gate")!(request(7, { body: next })), next);
         assert.deepEqual(await routes.get("GET tasks/:conversation/gate")!(request(7)), next);
+    });
+
+    it("sends no event on a read", async () => {
+        const { routes, request, sent } = fakeWeb();
+
+        await routes.get("GET tasks/:conversation/gate")!(request(7));
+
+        assert.deepEqual(sent, []);
+    });
+
+    it("sends the gate event on each write that changes the gate", async () => {
+        const { routes, request, sent } = fakeWeb();
+        const post = (body: unknown) => routes.get("POST tasks/:conversation/gate")!(request(7, { body }));
+
+        // Arm, change the cap, change uncapped, disarm: each one is news for the overview's rail.
+        await post({ on: true, cap: 5, uncapped: false });
+        await post({ on: true, cap: 2, uncapped: false });
+        await post({ on: true, cap: 2, uncapped: true });
+        await post({ on: false, cap: 2, uncapped: true });
+
+        assert.deepEqual(sent, [
+            { name: "todos-gate", data: { conversation: 7, gate: { on: true, cap: 5, uncapped: false } } },
+            { name: "todos-gate", data: { conversation: 7, gate: { on: true, cap: 2, uncapped: false } } },
+            { name: "todos-gate", data: { conversation: 7, gate: { on: true, cap: 2, uncapped: true } } },
+            { name: "todos-gate", data: { conversation: 7, gate: { on: false, cap: 2, uncapped: true } } },
+        ]);
+    });
+
+    it("sends nothing when a write changes nothing", async () => {
+        const { routes, request, sent } = fakeWeb({ gate: ON });
+
+        await routes.get("POST tasks/:conversation/gate")!(request(7, { body: ON }));
+
+        assert.deepEqual(sent, []);
     });
 
     it("keeps the loop state when only the cap changes", async () => {
