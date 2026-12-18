@@ -13,7 +13,7 @@ This is the owner's brownfield fork of `piromagnus/pi-pocket-todos`, not a cooki
 - `AGENTS.md` - how we work.
 - The ADRs - why we chose something.
 - `SPEC.md` - what must stay true.
-- The board - who does what.
+- The board - who does what. It lives in its own repo: https://github.com/LoFi-Monk/pi-pocket-todos-board.
 
 ## Install
 
