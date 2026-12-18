@@ -47,14 +47,18 @@ It reads no file, no secret, and no session content, starts no process, and uses
 ## Check it
 
 ```sh
-npm run check      # the tool, the routes, and the words it refuses: fast, no browser
+npm run check      # the unit tests: the tool, the routes, and the words it refuses
 npm run check:ui   # the panel in headless Chromium: tick, add, delete, Clear done
 ```
 
-`check:ui` needs the Playwright package and its Chromium (`npm i -D playwright`, then `npx playwright install chromium`). It starts a small server, loads the panel with a fake `pocket`, and drives its DOM. It is not part of `check`: it starts a browser and a server, so the pre-commit hook stays fast and headless-free. Set `TODOS_SHOTS` to a folder to keep a screenshot of each step:
+`check:ui` runs `test/todos-ui.test.ts`: it starts a small server, loads the panel with a fake `pocket`, and drives its DOM. It is not part of `check`, because it starts a browser and a server, so the pre-commit hook stays fast and headless-free.
+
+After `npm ci` (or `npm install`), install Chromium with `npx playwright install chromium`. The browser cache on this machine had revision 1217 and Playwright 1.66.1 expects 1260, so the install was needed. If `npx` fails with `'node' is not recognized` (cmd has no nodejs folder on PATH), run `node node_modules/playwright-core/cli.js install chromium`.
+
+Set `TODOS_SHOTS` to a folder to keep a screenshot of each step (`screenshots/` is ignored by git):
 
 ```sh
-TODOS_SHOTS=.scratch/shots npm run check:ui
+TODOS_SHOTS=screenshots npm run check:ui
 ```
 
 ## Publish it
