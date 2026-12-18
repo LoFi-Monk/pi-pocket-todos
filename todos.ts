@@ -5,19 +5,27 @@
  */
 import { defineExtension } from "@earendil-works/pi-durable";
 
-import type { Web } from "./_pocket.d.ts";
+import type { Host, Web } from "./_pocket.d.ts";
+import { gateHook, registerGateRoutes } from "./todos/gate.ts";
 import { todosSection } from "./todos/prompt.ts";
 import { registerRoutes, todoWrite } from "./todos/tool.ts";
 
 // It returns `output`, so it needs version 2 of the extension API: Pi Pocket 0.18 says so, and does not load it.
 export const pocketApi = 2;
 
-export default function createTodos(_host: unknown, web: Web) {
+export default function createTodos(host: Host, web: Web) {
     // The panel beside the conversation, in the owner's tabs.
     web.client("todos", { access: "owner" });
 
     const tool = todoWrite(web);
     registerRoutes(web);
+    registerGateRoutes(web);
 
-    return defineExtension({ name: "todos", tools: [tool], sections: [todosSection()] });
+    return defineExtension({
+        name: "todos",
+        tools: [tool],
+        sections: [todosSection()],
+        // The gate reads the host for a spend limit, so it stops when the session is held back.
+        hooks: [gateHook(host)],
+    });
 }

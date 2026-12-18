@@ -6,7 +6,6 @@ import { describe as group, it } from "node:test";
 import createTodos from "../todos.ts";
 import { cleanTasks, describe } from "../todos/core.ts";
 import type { Task } from "../todos/core.ts";
-
 // The routes take a ConversationId, which is a branded number at run time: a plain number stands in for it.
 const id = (value: number) => value as never;
 
@@ -70,7 +69,7 @@ function fakeWeb() {
         ...extra,
     });
 
-    const extension = createTodos({}, web as never);
+    const extension = createTodos({ heldBack: () => undefined } as never, web as never);
 
     return { lists, routes, sent, clients, request, extension };
 }
@@ -224,15 +223,23 @@ group("the todos section", () => {
         "Current session task list. This section refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and `todo_write` result. Use the list as the plan for multi-step work; the person's latest message decides what to do now. Use `todo_write` proactively when work has 3 or more distinct steps, when the person gives several tasks, or when they ask for a plan or todo list. When in doubt, use it. Write the whole list before the first step, and revise it when the plan changes. Call todo_write only when the list changes. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
     const revision = (rev: number) => `Current revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.`;
 
-    // The section's input as Pi Pocket gives it, and what it asked the document reader for.
-    const render = async (lists: Map<number, Stored> = new Map(), conversation = 7, context = {}) => {
+    // The section's input as Pi Pocket gives it, and what it asked the document reader for. Each read answers
+    // for its own kind: the list, or the gate when one is given.
+    const render = async (
+        lists: Map<number, Stored> = new Map(),
+        conversation = 7,
+        context = {},
+        gate?: { on: boolean; cap: number; uncapped: boolean },
+    ) => {
         const calls: unknown[][] = [];
         const input = {
             conversationId: id(conversation),
             read: {
                 snapshot: async (...args: unknown[]) => {
                     calls.push(args);
-                    return lists.get(conversation);
+                    const kind = (args[0] as { definition: { kind: string } }).definition.kind;
+
+                    return kind === "x.todos.gate" ? gate : lists.get(conversation);
                 },
             },
         };
@@ -291,9 +298,12 @@ group("the todos section", () => {
         const first = await render(lists, 7, context);
 
         assert.equal(first.text, `${GUIDE}\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\n${revision(0)}`);
-        // It reads this module's document, for the session that asks, with the context of the request.
-        assert.equal(first.calls.length, 1);
-        assert.equal((first.calls[0][0] as { definition: { kind: string } }).definition.kind, "x.todos.list");
+        // It reads this module's documents, for the session that asks, with the context of the request.
+        assert.equal(first.calls.length, 2);
+        assert.deepEqual(
+            first.calls.map((call) => (call[0] as { definition: { kind: string } }).definition.kind),
+            ["x.todos.list", "x.todos.gate"],
+        );
         assert.equal(first.calls[0][1], 7);
         assert.equal(first.calls[0][2], context);
         // Each session sees its own list, not another's.
@@ -312,6 +322,18 @@ group("the todos section", () => {
         const after = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
 
         assert.equal((await render(before)).text, (await render(after)).text);
+    });
+
+    it("adds one line while the gate is on, and nothing while it is off", async () => {
+        const lists = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
+        const off = await render(lists, 7, {}, { on: false, cap: 5, uncapped: false });
+        const on = await render(lists, 7, {}, { on: true, cap: 5, uncapped: false });
+
+        assert.equal(off.text, `${GUIDE}\n\n1 task, 0 done:\n[>] one\n\n${revision(2)}`);
+        assert.equal(
+            on.text,
+            `${off.text}\n\nWork until done is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.`,
+        );
     });
 });
 

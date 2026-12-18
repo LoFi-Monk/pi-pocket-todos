@@ -54,6 +54,9 @@ const PAGE = `<!doctype html>
                 ],
             ]);
             const writes = [];
+            const gateWrites = [];
+            // The gate's memory: one setting for each session, the defaults until one is written.
+            const gates = new Map();
             const styles = [];
             const toolCalls = [];
             const handlers = new Map();
@@ -70,6 +73,23 @@ const PAGE = `<!doctype html>
 
             // The 2 routes, with their contract: items and rev in each answer, and 409 for a stale revision.
             async function api(path, body) {
+                const gateMatch = path.match(/^tasks\\/(\\d+)\\/gate$/);
+
+                if (gateMatch) {
+                    const id = Number(gateMatch[1]);
+
+                    if (!gates.has(id)) gates.set(id, { on: false, cap: 5, uncapped: false });
+
+                    const stored = gates.get(id);
+
+                    if (body === undefined) return { ...stored };
+
+                    gateWrites.push({ conversation: id, ...body });
+                    Object.assign(stored, body);
+
+                    return { ...stored };
+                }
+
                 const id = path.startsWith("tasks/") ? Number(path.slice("tasks/".length)) : NaN;
 
                 if (!Number.isInteger(id)) {
@@ -165,6 +185,8 @@ const PAGE = `<!doctype html>
 
             // What the test reads and does from outside the page.
             window.__writes = writes;
+            window.__gateWrites = gateWrites;
+            window.__gate = () => gates.get(7);
             window.__styles = styles;
             window.__toolCalls = toolCalls;
             window.__list = () => lists.get(7);
@@ -315,6 +337,60 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     await shot("6-stale");
 
     // A throw in the panel would show here, not as a silent missing row.
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-gate");
+
+    const toggle = page.locator(".td-gate input[type=checkbox]").nth(0);
+    const uncapped = page.locator(".td-gate input[type=checkbox]").nth(1);
+    const cap = page.locator(".td-cap");
+
+    // Off at first: no Stop loop, no warning, and the cap is not adjustable.
+    assert.equal(await toggle.isChecked(), false);
+    assert.equal(await cap.inputValue(), "5");
+    assert.equal(await cap.isDisabled(), true);
+    assert.equal(await page.locator(".td-stop").count(), 0);
+    assert.equal(await page.locator(".td-warn").count(), 0);
+
+    // Turn it on: the route stores it, and Stop loop appears.
+    await toggle.check();
+    await page.waitForSelector(".td-stop");
+    assert.deepEqual(await page.evaluate(() => (window as any).__gate()), { on: true, cap: 5, uncapped: false });
+
+    // A new cap: the field sends the whole setting with this change.
+    await cap.fill("3");
+    await cap.press("Enter");
+    await page.waitForFunction(() => (window as any).__gate()?.cap === 3);
+    assert.deepEqual(await page.evaluate(() => (window as any).__gateWrites.at(-1)), {
+        conversation: 7,
+        on: true,
+        cap: 3,
+        uncapped: false,
+    });
+
+    // Uncapped: the warning shows, and the cap cannot be set.
+    await uncapped.check();
+    await page.waitForSelector(".td-warn");
+    assert.equal(await cap.isDisabled(), true);
+    assert.match((await page.textContent(".td-warn")) ?? "", /Uncapped: Pi continues/);
+    assert.equal(await page.evaluate(() => (window as any).__gate()?.uncapped), true);
+
+    // Stop loop turns the gate off; the warning is for the uncapped setting, so it stays.
+    await page.click(".td-stop");
+    await page.waitForFunction(() => (window as any).__gate()?.on === false);
+    assert.equal(await toggle.isChecked(), false);
+    assert.equal(await page.locator(".td-stop").count(), 0);
+    assert.equal(await page.locator(".td-warn").count(), 1);
+
     assert.deepEqual(failures, []);
 
     await page.close();

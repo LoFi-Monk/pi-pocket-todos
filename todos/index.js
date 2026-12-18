@@ -18,8 +18,14 @@ export default function setup(pocket) {
      * the status line.
      */
     let shown = { conversation: null, items: [], rev: 0, error: null };
+    /**
+     * The gate of the session that the tab shows: the same settings the server stores, so a control always sends
+     * the whole setting, never a guess of the other fields.
+     */
+    let gate = { conversation: null, on: false, cap: 5, uncapped: false, error: null };
     /** What the panel's drawing listens to. */
     const listeners = new Set();
+    const gateListeners = new Set();
     let panel = null;
     let item = null;
 
@@ -80,9 +86,24 @@ export default function setup(pocket) {
         draw();
     };
 
+    const publishGate = (conversation, value, error = null) => {
+        gate = {
+            conversation,
+            on: value.on === true,
+            cap: typeof value.cap === "number" ? value.cap : 5,
+            uncapped: value.uncapped === true,
+            error,
+        };
+
+        for (const listener of gateListeners) {
+            listener(gate);
+        }
+    };
+
     /** The panel: the list, with a box to tick each task, a field to add one, and what went wrong. */
     function Tasks() {
         const [state, setState] = useState(shown);
+        const [gateState, setGateState] = useState(gate);
         const [draft, setDraft] = useState("");
 
         useEffect(() => {
@@ -90,6 +111,13 @@ export default function setup(pocket) {
             listeners.add(setState);
 
             return () => listeners.delete(setState);
+        }, []);
+
+        useEffect(() => {
+            setGateState(gate);
+            gateListeners.add(setGateState);
+
+            return () => gateListeners.delete(setGateState);
         }, []);
 
         /**
@@ -147,6 +175,30 @@ export default function setup(pocket) {
             write([...shown.items, { text, status: "pending" }]);
         };
 
+        /**
+         * Send 1 change of the gate: the server's current settings and this change. The panel shows the server's
+         * answer, so a refused write shows its reason and leaves the controls as they were.
+         */
+        const writeGate = (patch) => {
+            const conversation = pocket.conversationId();
+
+            if (conversation === null) {
+                return;
+            }
+
+            pocket
+                .api(`tasks/${conversation}/gate`, {
+                    on: gate.on,
+                    cap: gate.cap,
+                    uncapped: gate.uncapped,
+                    ...patch,
+                })
+                .then(
+                    (answer) => publishGate(conversation, answer),
+                    (failure) => publishGate(conversation, gate, failure.message),
+                );
+        };
+
         if (state.conversation !== pocket.conversationId()) {
             return html`<div class="td-panel"><${Loader} /></div>`;
         }
@@ -169,6 +221,62 @@ export default function setup(pocket) {
                           </button>`
                 }
             </div>
+            <div class="td-gate">
+                <label class="td-gate-row">
+                    <input
+                        type="checkbox"
+                        checked=${gateState.on}
+                        onChange=${(event) => writeGate({ on: event.currentTarget.checked })}
+                    />
+                    <span>Work until done</span>
+                </label>
+                <label class="td-gate-row">
+                    <span>cap</span>
+                    <input
+                        class="td-cap"
+                        type="number"
+                        min="1"
+                        max="50"
+                        value=${gateState.cap}
+                        disabled=${!gateState.on || gateState.uncapped}
+                        onChange=${(event) => {
+                            const cap = Number(event.currentTarget.value);
+
+                            if (Number.isInteger(cap) && cap >= 1 && cap <= 50) {
+                                writeGate({ cap });
+                            } else {
+                                // Not a cap the server would take: show the stored one again.
+                                event.currentTarget.value = String(gate.cap);
+                            }
+                        }}
+                    />
+                </label>
+                <label class="td-gate-row">
+                    <input
+                        type="checkbox"
+                        checked=${gateState.uncapped}
+                        disabled=${!gateState.on}
+                        onChange=${(event) => writeGate({ uncapped: event.currentTarget.checked })}
+                    />
+                    <span>uncapped</span>
+                </label>
+                ${
+                    gateState.on
+                        ? html`<button class="td-link td-stop" onClick=${() => writeGate({ on: false })}>
+                              Stop loop
+                          </button>`
+                        : null
+                }
+            </div>
+            ${
+                gateState.uncapped
+                    ? html`<p class="td-warn small" role="status">
+                          Uncapped: Pi continues after each answer while tasks remain, with no limit. Stop it with Stop
+                          loop, or the app's Stop.
+                      </p>`
+                    : null
+            }
+            ${gateState.error === null ? null : html`<p class="td-error small" role="alert">${gateState.error}</p>`}
             ${
                 state.items.length === 0
                     ? html`<p class="muted small">
@@ -227,6 +335,7 @@ export default function setup(pocket) {
     pocket.onConversation((conversation) => {
         if (conversation === null) {
             publish(null, [], 0);
+            publishGate(null, { on: false, cap: 5, uncapped: false });
 
             return;
         }
@@ -239,6 +348,15 @@ export default function setup(pocket) {
                 }
             },
             (failure) => publish(conversation, [], 0, failure.message),
+        );
+
+        pocket.api(`tasks/${conversation}/gate`).then(
+            (answer) => {
+                if (pocket.conversationId() === conversation) {
+                    publishGate(conversation, answer);
+                }
+            },
+            (failure) => publishGate(conversation, { on: false, cap: 5, uncapped: false }, failure.message),
         );
     });
 

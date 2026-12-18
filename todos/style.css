@@ -144,6 +144,38 @@
     color: var(--err);
 }
 
+.td-gate {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.td-gate-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.td-cap {
+    width: 56px;
+}
+
+.td-stop {
+    margin-left: auto;
+    color: var(--err);
+}
+
+.td-warn {
+    margin: 0;
+    color: var(--err);
+}
+
 .td-add {
     display: flex;
     gap: 8px;

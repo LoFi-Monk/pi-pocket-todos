@@ -10,8 +10,8 @@ export type Status = "pending" | "active" | "done";
 /** One task of a session's list. */
 export type Task = { text: string; status: Status };
 
-/** A list has this many tasks at most. */
-const MAX_TASKS = 50;
+/** A list has this many tasks at most. The gate's cap uses it too: a continuation is for at least one task. */
+export const MAX_TASKS = 50;
 
 /** A task is one line of this many characters at most. */
 const MAX_TEXT = 200;
