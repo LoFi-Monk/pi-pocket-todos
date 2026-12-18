@@ -210,6 +210,8 @@ const PAGE = `<!doctype html>
 const folder = join(import.meta.dirname, "..", "..");
 const served = new Map<string, { file: string; type: string }>([
     ["/todos/index.js", { file: join(folder, "todos", "index.js"), type: "text/javascript" }],
+    // index.js imports the overview module, as the app's folder serves it.
+    ["/todos/overview.js", { file: join(folder, "todos", "overview.js"), type: "text/javascript" }],
     [
         "/vendor/preact.mjs",
         { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" },

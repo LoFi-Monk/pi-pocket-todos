@@ -35,6 +35,14 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R20.** Stop loop turns the gate off through its route, and the app's Stop stays the way to abort a run: the extension never calls the internal abort route. `settled`. Check: `todos-ui.test.ts`.
 - **R21.** The section adds one line while the gate is on, with no number from it, so a cap change does not change the text. `settled`. Check: `todos.test.ts`.
 
+## The overview
+
+- **R22.** The overview is the route `GET overview`, which reads only `request.sessions()` and this module's own documents: it lists a session only when that session list has it, it leaves out an archived session, and it leaves out a session whose task list is empty. `settled`. Check: `overview.test.ts`. See ADR 0004.
+- **R23.** It sorts uncapped runs first, then by the session's `updatedAt`, newest first, with the session id as the last tie-break. `settled`. Check: `overview.test.ts`.
+- **R24.** A run is uncapped when its gate is on and uncapped; the rail badge shows `∞` when any listed run is uncapped, and otherwise the number of listed sessions with unfinished tasks. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
+- **R25.** A row's state is `clipboard-check` when every task is done, `clipboard-clock` when a task is active, and `clipboard` otherwise. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
+- **R26.** The rail button uses the Lucide clipboard-list icon, and a click on a row opens its session with `pocket.openConversation`. `settled`. Check: `overview-ui.test.ts`.
+
 ## Names and access
 
 - **R10.** The extension name `todos`, the routes `GET`/`POST tasks/:conversation`, the panel id `todos`, and the event `todos` stay as they are. `settled`. Check: none yet.

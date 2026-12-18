@@ -34,7 +34,16 @@ it("copies the drop-in and retires the gallery record on the first run", async (
         "todos.ts is copied as it is",
     );
     // The shipped list, pinned: the entry's modules beside the panel and its style.
-    const shipped = ["core.ts", "gate.ts", "index.js", "prompt.ts", "style.css", "tool.ts"];
+    const shipped = [
+        "core.ts",
+        "gate.ts",
+        "index.js",
+        "overview.js",
+        "overview.ts",
+        "prompt.ts",
+        "style.css",
+        "tool.ts",
+    ];
     assert.deepEqual((await readdir(path.join(repo, "todos"))).sort(), shipped, "todos/ holds the shipped files");
     for (const file of shipped) {
         assert.ok(existsSync(path.join(dest, "todos", file)), `${file} is copied`);

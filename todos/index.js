@@ -1,6 +1,8 @@
 // Tasks' browser module: a panel beside the conversation with the session's task list, an item in the status line that
-// opens it, and the words of the `todo_write` calls. The app loads it and calls its default export with `pocket`, the
-// app's API for extensions (docs/extensions.md).
+// opens it, the words of the `todo_write` calls, and the rail overview of the task lists across sessions. The app loads
+// it and calls its default export with `pocket`, the app's API for extensions (docs/extensions.md).
+
+import setupOverview from "./overview.js";
 
 /** The version of `pocket` this module was written for: an older app does not load it. */
 export const pocketApi = 1;
@@ -379,4 +381,7 @@ export default function setup(pocket) {
         },
         summary: () => ({ verb: "updated", noun: "task list" }),
     });
+
+    // The rail overview is its own page and button, beside the panel or the status line.
+    setupOverview(pocket);
 }

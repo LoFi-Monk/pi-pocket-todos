@@ -8,7 +8,7 @@
     "typecheck": "node scripts/typecheck.mjs",
     "check": "npm run typecheck && node --import ./scripts/pocket-resolve.mjs --test \"test/*.test.ts\" && npm run format:check",
     "format:check": "prettier --check .",
-    "check:ui": "node --import ./scripts/pocket-resolve.mjs --test test/ui/todos-ui.test.ts",
+    "check:ui": "node --import ./scripts/pocket-resolve.mjs --test \"test/ui/*.test.ts\"",
     "install:ext": "node scripts/install.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },

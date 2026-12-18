@@ -190,3 +190,96 @@
 .td-add .button {
     flex: none;
 }
+
+.td-overview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.td-overview-head {
+    margin: 0;
+}
+
+.td-overview-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* The whole row is the button: a tap anywhere on it opens the session. */
+.td-overview-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: start;
+    gap: 10px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.td-overview-row:hover,
+.td-overview-row:focus-visible {
+    border-color: var(--line-strong);
+}
+
+.td-overview-icon {
+    display: flex;
+    color: var(--muted);
+}
+
+.td-overview-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.td-overview-title {
+    font-weight: 600;
+}
+
+.td-overview-tasks {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.td-overview-task {
+    overflow-wrap: anywhere;
+    color: var(--muted);
+    line-height: 1.35;
+}
+
+.td-overview-task.td-done {
+    text-decoration: line-through;
+    text-decoration-color: var(--line-strong);
+}
+
+.td-overview-task.td-active {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.td-overview-count {
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.td-overview-flag {
+    color: var(--warn);
+    font-weight: 700;
+}

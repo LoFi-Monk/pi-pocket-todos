@@ -1,0 +1,102 @@
+/**
+ * The cross-session overview: one route that walks the sessions this person can see and answers their task lists,
+ * so the rail page shows what is left across sessions. It reads the session list and this module's own documents,
+ * and it takes every session id from the request's own list, never from what the browser sends.
+ */
+import type { ConversationId } from "@earendil-works/pi-durable";
+
+import type { Web } from "../_pocket.d.ts";
+import { Tasks } from "./core.ts";
+import type { Task } from "./core.ts";
+import { gateOf, GateDoc } from "./gate.ts";
+
+/**
+ * The icon a row shows, named after its Lucide icon: all tasks done, a task in progress, or only waiting ones.
+ */
+export type RowState = "clipboard-check" | "clipboard-clock" | "clipboard";
+
+/** One session's line in the overview: what it holds, and how it sorts. */
+export type OverviewRow = {
+    session: number;
+    title: string;
+    tasks: Task[];
+    unfinished: number;
+    uncapped: boolean;
+    updatedAt: number;
+    state: RowState;
+};
+
+/**
+ * A list's row state. A task that is active wins over a done one beside it, since work in progress is the news;
+ * an empty list is plain, never a finished one.
+ */
+export function rowState(tasks: Task[]): RowState {
+    if (tasks.length > 0 && tasks.every((task) => task.status === "done")) {
+        return "clipboard-check";
+    }
+
+    if (tasks.some((task) => task.status === "active")) {
+        return "clipboard-clock";
+    }
+
+    return "clipboard";
+}
+
+/**
+ * The rail badge: ∞ while any listed run is uncapped, since no count means anything then; otherwise one per
+ * session that still has unfinished tasks, which is what a person must go back to.
+ */
+export function overviewBadge(rows: OverviewRow[]): string | number {
+    return rows.some((row) => row.uncapped) ? "∞" : rows.filter((row) => row.unfinished > 0).length;
+}
+
+/**
+ * Uncapped runs first, then the session's latest activity, newest first. The session id ends a tie, so equal times
+ * always give one order, whatever order the session list came in.
+ */
+export function sortRows(rows: OverviewRow[]): OverviewRow[] {
+    return [...rows].sort(
+        (a, b) => Number(b.uncapped) - Number(a.uncapped) || b.updatedAt - a.updatedAt || b.session - a.session,
+    );
+}
+
+/** The overview's one route. It has no path part, so it cannot collide with `tasks/:conversation`. */
+export function registerOverviewRoute(web: Web) {
+    web.route("GET", "overview", async (request) => {
+        const rows: OverviewRow[] = [];
+
+        for (const session of request.sessions()) {
+            // An archived session is out of the session list, so its tasks are out of the overview too (ADR 0004).
+            if (session.archived) {
+                continue;
+            }
+
+            // The app's own list just named this id, so it is a conversation this person can see.
+            const conversation = session.id as unknown as ConversationId;
+            const stored = await request.snapshot(Tasks, conversation, request.context);
+            const tasks = stored?.items ?? [];
+
+            if (tasks.length === 0) {
+                continue;
+            }
+
+            // Only a session with a list needs its gate read: one more read for each row.
+            const gate = gateOf(await request.snapshot(GateDoc, conversation, request.context));
+
+            rows.push({
+                session: session.id,
+                title: session.title,
+                tasks,
+                unfinished: tasks.filter((task) => task.status !== "done").length,
+                uncapped: gate.on && gate.uncapped,
+                updatedAt: session.updatedAt,
+                state: rowState(tasks),
+            });
+        }
+
+        const sorted = sortRows(rows);
+
+        // The badge is the route's answer, not the client's sum, so one place decides what it means.
+        return { rows: sorted, badge: overviewBadge(sorted) };
+    });
+}
