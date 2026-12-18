@@ -5,22 +5,17 @@ The LoFi fork of `piromagnus/pi-pocket-todos` (MIT, brownfield): the Tasks exten
 - `todos.ts` - the `todo_write` tool, the 2 routes, and the prompt section.
 - `todos/` - the panel.
 
-## Doc homes
-
-- `AGENTS.md` - how we work.
-- `docs/adr/` - why we chose something.
-- `SPEC.md` - what must stay true.
-- `board/` - who does what.
+Doc homes: README.md, "Why this project is different".
 
 ## Run and check
 
-`npm run check` runs the tests with `node --test`; Node 24.13.0 runs the `.ts` files directly.
+`npm run check` runs the tests. Node 24.13.0 runs the `.ts` files directly.
 
 `@earendil-works/pi-durable` and `pi-ai` resolve from the Pi Pocket install through `scripts/pocket-resolve.mjs`. Nothing is copied into this repo.
 
 ## Keep these names
 
-These public names are fixed. `SPEC.md` (R1, R10) and `docs/adr/` say why.
+These public names are fixed and never renamed. `SPEC.md` holds the rules, and `docs/adr/` the reasons.
 
 - doc kind `x.todos.list`
 - extension name `todos`
@@ -31,10 +26,11 @@ These public names are fixed. `SPEC.md` (R1, R10) and `docs/adr/` say why.
 
 ## Where things are
 
-- Pi Pocket install: `C:\Users\lofim\AppData\Roaming\npm\node_modules\pi-pocket`; extension docs under `docs\extensions\`.
-- Drop-in folder: `C:\Users\lofim\.pi-pocket\extensions`; its `node_modules\@earendil-works` holds `pi-durable` and `pi-ai`.
-- This repo: `C:\dev\pi-pocket-todos`, with `board/`.
-- Worktrees: `C:\Users\lofim\.pi-pocket\worktrees\card-N`.
+A path is relative to this file's folder, or starts at `~`, the owner's home folder.
+
+- This repo: this folder, `pi-pocket-todos` under the dev root, with `board/`. Worktrees: `~/.pi-pocket/worktrees/card-N`.
+- Pi Pocket install: `~/AppData/Roaming/npm/node_modules/pi-pocket`; its extension docs are under `docs/extensions/`.
+- Drop-in folder: `~/.pi-pocket/extensions`; its `node_modules/@earendil-works` holds `pi-durable` and `pi-ai`.
 - Node 24.13.0. Use `python`, never `python3`.
 
 ## Install
