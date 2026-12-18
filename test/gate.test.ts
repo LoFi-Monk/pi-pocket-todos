@@ -164,7 +164,7 @@ function fakeWeb(options: Options = {}) {
 
 const ON: GateState = { on: true, cap: 5, uncapped: false };
 
-const run = (over: Partial<RunState> = {}): RunState => ({ task: "1", count: 0, answers: [], ...over });
+const run = (over: Partial<RunState> = {}): RunState => ({ count: 0, answers: [], ...over });
 
 const step = (over: Partial<Parameters<typeof nextStep>[0]> = {}) =>
     nextStep({ gate: ON, state: run(), answer: "a1", remaining: 2, ...over });
@@ -209,7 +209,7 @@ group("the gate's decision", () => {
         const result = step();
 
         assert.equal(result.go, true);
-        assert.deepEqual(result.state, { task: "1", count: 1, answers: ["a1"] });
+        assert.deepEqual(result.state, { count: 1, answers: ["a1"] });
     });
 
     it("counts a pending or an active task as remaining: the caller counts what is not done", () => {
@@ -228,10 +228,6 @@ group("the gate's decision", () => {
 
     it("stops when the gate is off", () => {
         assert.equal(step({ gate: { ...ON, on: false } }).go, false);
-    });
-
-    it("stops when a plan-mode block disarmed the run", () => {
-        assert.equal(step({ state: run({ disarmed: true }) }).go, false);
     });
 
     it("stops when the answer has no id, since a replay could not be told apart", () => {
@@ -369,7 +365,7 @@ group("the step task", () => {
             status: "terminal",
             outcome: { status: "completed", result: { continue: continueMessage(1, ON) } },
         });
-        assert.deepEqual(gateDoc(fake).run, { task: "1", count: 1, answers: ["42"] });
+        assert.deepEqual(gateDoc(fake).run, { count: 1, answers: ["42"] });
     });
 
     it("counts past 1 and stops at the cap, so a later write lands", async () => {
@@ -386,7 +382,7 @@ group("the step task", () => {
 
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
         // The 3rd answer changed nothing: the cap stopped it before the ring.
-        assert.deepEqual(gateDoc(fake).run, { task: "1", count: 2, answers: ["43", "42"] });
+        assert.deepEqual(gateDoc(fake).run, { count: 2, answers: ["43", "42"] });
     });
 
     it("ignores the cap when uncapped", async () => {
@@ -405,7 +401,8 @@ group("the step task", () => {
         await fake.runStep(await ask(fake));
 
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
-        assert.equal(gateDoc(fake).run, undefined);
+        // Nothing is left, so the loop state is cleared, and a task added later starts a new loop.
+        assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
     });
 
     it("does not continue twice for the same answer", async () => {
@@ -418,18 +415,38 @@ group("the step task", () => {
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
     });
 
-    it("starts a new count for a new run", async () => {
-        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+    it("keeps the count across generation tasks, so the cap still applies", async () => {
+        const fake = fakeWeb({ gate: { ...ON, cap: 2 }, list: [{ text: "one", status: "pending" }] });
 
+        // Each answer is a new generation task: Pi Durable hands the run over at each continuation (handOver).
+        fake.setLive(42, 1);
         await fake.runStep(await ask(fake));
-        // Another run: a new generation task, so the stored count is not its own.
         fake.setLive(43, 2);
         await fake.runStep(await ask(fake));
 
-        assert.deepEqual(gateDoc(fake).run, { task: "2", count: 1, answers: ["43"] });
+        assert.equal(gateDoc(fake).run?.count, 2);
+
+        fake.setLive(44, 3);
+        await fake.runStep(await ask(fake));
+
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+        assert.deepEqual(gateDoc(fake).run, { count: 2, answers: ["43", "42"] });
     });
 
-    it("disarms the run after a continuation, when plan mode blocks a tool call", async () => {
+    it("keeps the replay ring across generation tasks", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+
+        fake.setLive(42, 1);
+        await fake.runStep(await ask(fake));
+        // The same answer, in a new generation task: the ring still holds it, so it does not continue twice.
+        fake.setLive(42, 2);
+        await fake.runStep(await ask(fake));
+
+        assert.equal(gateDoc(fake).run?.count, 1);
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+    });
+
+    it("turns the gate off after a continuation, when plan mode blocks a tool call", async () => {
         const entries = new Map<number, unknown>([
             [
                 9,
@@ -455,14 +472,13 @@ group("the step task", () => {
         const disarm = (await fake.handlers.afterTools(1, [9], fake.api, fake.context())) as { tasks: Asked[] };
         await fake.runStep(disarm.tasks[0]);
 
-        assert.equal(gateDoc(fake).run?.disarmed, true);
+        // The same end as Stop loop: the gate is off, and the loop state is cleared.
+        assert.equal(gateDoc(fake).on, false);
+        assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
 
-        // Then the next answer does not continue, though the ring would let it.
+        // Then the hook asks for nothing, whatever the ring would say.
         fake.setLive(43);
-        await fake.runStep(await ask(fake));
-
-        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
-        assert.equal(gateDoc(fake).run?.count, 1);
+        assert.equal(await fake.handlers.onYield({}, fake.api, fake.context()), undefined);
     });
 });
 
@@ -485,17 +501,31 @@ group("the gate routes", () => {
         assert.deepEqual(await routes.get("GET tasks/:conversation/gate")!(request(7)), next);
     });
 
-    it("keeps the run state when the panel writes the settings", async () => {
-        const runState = { task: "1", count: 2, answers: ["42", "41"] };
-        const { routes, request, docs, key } = fakeWeb({ gate: { ...ON, run: runState } });
+    it("keeps the loop state when only the cap changes", async () => {
+        const loop = { count: 2, answers: ["42", "41"] };
+        const { routes, request, docs, key } = fakeWeb({ gate: { ...ON, run: loop } });
 
-        await routes.get("POST tasks/:conversation/gate")!(
-            request(7, { body: { on: false, cap: 7, uncapped: false } }),
-        );
+        await routes.get("POST tasks/:conversation/gate")!(request(7, { body: { on: true, cap: 7, uncapped: false } }));
 
         const stored = docs.get(key(GateDoc.definition.kind)) as StoredGate;
-        assert.deepEqual(stored.run, runState);
+        assert.deepEqual(stored.run, loop);
         assert.equal(stored.cap, 7);
+    });
+
+    it("starts a new loop when the gate is armed or disarmed", async () => {
+        const loop = { count: 2, answers: ["42", "41"] };
+        const { routes, request, docs, key } = fakeWeb({ gate: { ...ON, run: loop } });
+        const post = (body: unknown) => routes.get("POST tasks/:conversation/gate")!(request(7, { body }));
+        const stored = () => docs.get(key(GateDoc.definition.kind)) as StoredGate;
+
+        // Disarm, as Stop loop does.
+        await post({ on: false, cap: 5, uncapped: false });
+        assert.deepEqual(stored().run, { count: 0, answers: [] });
+
+        // Arm again: the count starts over.
+        docs.set(key(GateDoc.definition.kind), { on: false, cap: 5, uncapped: false, run: loop });
+        await post({ on: true, cap: 5, uncapped: false });
+        assert.deepEqual(stored().run, { count: 0, answers: [] });
     });
 
     it("keeps each session's gate apart", async () => {

@@ -29,11 +29,12 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R14.** The gate's settings live in their own document, kind `x.todos.gate` (`on`, `cap`, `uncapped`), conversation-scoped with `fork: "initial"`: the list and its shape never hold them, and a fork starts with the gate off. `settled`. Check: `gate.test.ts`. See ADR 0003, ADR 0004.
 - **R15.** The gate is off by default, and the panel reads and writes it with `GET` and `POST tasks/:conversation/gate`, which stay as they are and check that the session is one the person can see. `settled`. Check: `gate.test.ts`.
 - **R16.** After an answer, the hook continues the run only when the gate is on, tasks remain (pending or active), the host holds the session back for no reason, the run is not aborted, and the cap is not reached. `settled`. Check: `gate.test.ts`. See ADR 0003.
-- **R17.** A hook call that a restart replays does not continue twice: the gate document keeps the run's count and its last 4 continued answers, and the continuation and that write are one commit. `settled`. Check: `gate.test.ts`.
-- **R18.** A tool result that plan mode blocked ends the loop for that run. `settled`. Check: `gate.test.ts`.
+- **R17.** A hook call that a restart replays does not continue twice: the gate document keeps the loop's count and its last 4 continued answers across answers and generation tasks, and the continuation and that write are one commit. `settled`. Check: `gate.test.ts`.
+- **R18.** A tool result that plan mode blocked turns the gate off, as Stop loop does. `settled`. Check: `gate.test.ts`.
 - **R19.** New owner input pre-empts a continuation, and the extension does not use `message.sent` to disarm. `settled`. Check: none yet.
 - **R20.** Stop loop turns the gate off through its route, and the app's Stop stays the way to abort a run: the extension never calls the internal abort route. `settled`. Check: `todos-ui.test.ts`.
 - **R21.** The section adds one line while the gate is on, with no number from it, so a cap change does not change the text. `settled`. Check: `todos.test.ts`.
+- **R22.** The loop's count and ring reset only when the gate is armed or disarmed, or when no task remains. `settled`. Check: `gate.test.ts`. See ADR 0003.
 
 ## The overview
 

@@ -21,13 +21,17 @@ import { MAX_TASKS, Tasks } from "./core.ts";
 export type GateState = { on: boolean; cap: number; uncapped: boolean };
 
 /**
- * What one run remembers, under the gate's `run`: the run's task, how many continuations it took, the last
- * answers that got one, and whether a plan-mode block ended it. The task id keys it, so a new run starts fresh
- * and stale state is never read.
+ * What one arming of the gate remembers, under the gate's `run`: how many continuations the loop took, and the last
+ * answers that got one. It is not keyed by the run's task: a continuation hands the run to a new generation task
+ * (Pi Durable's `handOver`), so the task id changes at every answer. The loop's reset points are the gate going on
+ * or off, and the list having no task left.
  */
-export type RunState = { task: string; count: number; answers: string[]; disarmed?: true };
+export type RunState = { count: number; answers: string[] };
 
-/** The gate document: the person's settings, and the run state beside them. */
+/** A fresh loop state: no continuation yet. */
+export const emptyRun = (): RunState => ({ count: 0, answers: [] });
+
+/** The gate document: the person's settings, and the loop state beside them. */
 export type StoredGate = GateState & { run?: RunState };
 
 /** The number of continuations a run takes when the person sets no other cap. */
@@ -86,7 +90,7 @@ export function cleanGate(value: unknown): GateState {
  */
 export const RING = 4;
 
-/** What the task decides on: the settings, the run's state so far, the answer's id, and the tasks left. */
+/** What the task decides on: the settings, the loop's state so far, the answer's id, and the tasks left. */
 export type Step = {
     gate: GateState;
     state: RunState;
@@ -97,14 +101,14 @@ export type Step = {
 };
 
 /**
- * Whether this call continues the run, and the run state after it. It continues only when the gate is on, no
- * plan-mode block disarmed the run, tasks remain, the answer is not already in the ring, and the cap is not
- * reached. The answer enters the ring only when the call continues, so a replay of it finds it there and stops.
+ * Whether this call continues the run, and the loop state after it. It continues only when the gate is on, tasks
+ * remain, the answer is not already in the ring, and the cap is not reached. The answer enters the ring only when
+ * the call continues, so a replay of it finds it there and stops.
  */
 export function nextStep(step: Step): { go: boolean; state: RunState } {
     const stop = { go: false, state: step.state };
 
-    if (!step.gate.on || step.state.disarmed === true) {
+    if (!step.gate.on) {
         return stop;
     }
 
@@ -124,7 +128,6 @@ export function nextStep(step: Step): { go: boolean; state: RunState } {
     return {
         go: true,
         state: {
-            task: step.state.task,
             count: step.state.count + 1,
             answers: [step.answer, ...step.state.answers].slice(0, RING),
         },
@@ -152,8 +155,8 @@ export type GateStepInput = { disarm?: true };
 
 /**
  * The step task, a child of the generation that asks for it. It decides in 1 commit: it reads the gate document,
- * writes the run state (count, ring, disarm) and stores its decision as its own outcome in the same commit, so a
- * replay can never take a continuation twice.
+ * writes the loop state (count, ring) and stores its decision as its own outcome in the same commit, so a replay
+ * can never take a continuation twice.
  *
  * The state is in a document, not in `api.memo`, because a memo is first-write-wins: a second write to a name does
  * nothing (TaskRuntime.memo says so), so a count kept there would stop at 1 and the cap would never be reached.
@@ -165,28 +168,39 @@ export const GateStep = defineTask<GateStepInput, { phase: "decide" }, YieldDeci
     phases: {
         decide: async (task, runtime, context) => {
             const conversation = runtime.conversationId;
-            // The run's identity and answer come from the live state, which the commit cannot read.
+            // The answer comes from the live state, which the commit cannot read.
             const live = await runtime.snapshot(LiveDoc, conversation, context);
-            const runTask = String(live?.run?.taskId);
             const answer = live?.run?.yield?.answer;
             const list = await runtime.snapshot(Tasks, conversation, context);
+            const remaining = (list?.items ?? []).filter((each) => each.status !== "done").length;
 
             await runtime.commit(async (tx) => {
                 const doc = await tx.doc(GateDoc, conversation);
-                // The run's own state, or a fresh one when the stored state belongs to another run.
-                const state: RunState = doc.run?.task === runTask ? doc.run : { task: runTask, count: 0, answers: [] };
 
                 if (task.input.disarm === true) {
-                    doc.run = { ...state, disarmed: true };
+                    // The same end as Stop loop: the gate goes off, and the next arming starts a new loop.
+                    doc.on = false;
+                    doc.run = emptyRun();
+
+                    return terminal(null);
+                }
+
+                if (!doc.on) {
+                    return terminal(null);
+                }
+
+                // Nothing is left: the loop is over, so the next one starts with a fresh count.
+                if (remaining === 0) {
+                    doc.run = emptyRun();
 
                     return terminal(null);
                 }
 
                 const step = nextStep({
                     gate: gateOf(doc),
-                    state,
+                    state: doc.run ?? emptyRun(),
                     answer: answer === undefined ? undefined : String(answer),
-                    remaining: (list?.items ?? []).filter((each) => each.status !== "done").length,
+                    remaining,
                 });
 
                 if (!step.go) {
@@ -281,9 +295,16 @@ export function registerGateRoutes(web: Web) {
             throw web.error(400, failure instanceof Error ? failure.message : "Invalid gate.");
         }
 
-        // The 3 settings are written, never the run state: the last choice wins for a switch, so there is no revision.
+        // The 3 settings are written, never the loop state, except that turning the gate on or off starts a new
+        // loop: the count and the ring belong to one arming. The last choice wins for a switch, so there is no revision.
         return request.commit(async (tx) => {
-            Object.assign(await tx.doc(GateDoc, conversation), next);
+            const doc = await tx.doc(GateDoc, conversation);
+
+            if (doc.on !== next.on) {
+                doc.run = emptyRun();
+            }
+
+            Object.assign(doc, next);
 
             return next;
         });
