@@ -61,6 +61,16 @@ export default function setup(pocket) {
     };
 
     const publish = (conversation, items, rev, error = null) => {
+        if (conversation === shown.conversation && rev < shown.rev) {
+            // A slower answer can arrive after a newer event: keep the newer list, and show only its message.
+            if (error === null) {
+                return;
+            }
+
+            rev = shown.rev;
+            items = shown.items;
+        }
+
         shown = { conversation, items, rev, error };
 
         for (const listener of listeners) {

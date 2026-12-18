@@ -14,7 +14,7 @@ type Route = (request: unknown) => Promise<unknown>;
 // A web host as the extension uses it: it records the client, the routes and the events, and stores one list and
 // one revision for each session. The real snapshot and commit read the app's documents; here a Map does the same job.
 function fakeWeb() {
-    const lists = new Map<number, { items: Task[]; rev: number }>();
+    const lists = new Map<number, { items: Task[]; rev?: number }>();
     const routes = new Map<string, Route>();
     const sent: { name: string; data: unknown }[] = [];
     const clients: { name: string; options: unknown }[] = [];
@@ -139,15 +139,37 @@ group("the todo_write tool", () => {
     it("saves the list and returns its new revision", async () => {
         const { extension, lists, sent, request } = fakeWeb();
         const items: Task[] = [{ text: "ship it", status: "active" }];
-        const result = await toolOf(extension).execute(
+        const result = (await toolOf(extension).execute(
             { tasks: items, rev: 0 },
             { conversationId: id(7), commit: request(7).commit } as never,
             {} as never,
-        );
+        )) as { output: { text: string }[]; details: unknown };
 
-        assert.deepEqual((result as { details: unknown }).details, { items, rev: 1 });
+        assert.deepEqual(result.details, { items, rev: 1 });
+        // `details` is not model-facing, so the text carries the revision for Pi's next write.
+        assert.match(result.output[0].text, /List revision: 1\./);
         assert.deepEqual(lists.get(7), { items, rev: 1 });
         assert.deepEqual(sent, [{ name: "todos", data: { conversation: 7, items, rev: 1 } }]);
+    });
+
+    it("writes the same list without a new revision, so the section text does not change", async () => {
+        const { extension, lists, sent, request } = fakeWeb();
+        const items: Task[] = [{ text: "ship it", status: "active" }];
+        const run = (rev: number) =>
+            toolOf(extension).execute(
+                { tasks: items, rev },
+                { conversationId: id(7), commit: request(7).commit } as never,
+                {} as never,
+            );
+
+        await run(0);
+        const sentBefore = sent.length;
+        const again = (await run(1)) as { details: { rev: number } };
+
+        // The same tasks: the revision stays 1, and the tabs hear nothing new.
+        assert.equal(again.details.rev, 1);
+        assert.deepEqual(lists.get(7), { items, rev: 1 });
+        assert.equal(sent.length, sentBefore);
     });
 
     it("a stale write after a panel edit is refused, and the panel's list survives", async () => {
@@ -180,7 +202,7 @@ group("the todos section", () => {
 
     // The section's input as Pi Pocket gives it, and what it asked the document reader for.
     const render = async (
-        lists: Map<number, { items: Task[]; rev: number }> = new Map(),
+        lists: Map<number, { items: Task[]; rev?: number }> = new Map(),
         conversation = 7,
         context = {},
     ) => {
@@ -200,13 +222,13 @@ group("the todos section", () => {
         return { text, calls, context };
     };
 
-    it("gives the guide line only when the list is empty", async () => {
+    it("gives the guide line and the revision when the list is empty", async () => {
         const { text } = await render();
 
-        // The full text, pinned: the guide, and no marker lines.
+        // The full text, pinned: the guide, no marker lines, and the revision that Pi passes.
         assert.equal(
             text,
-            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.",
+            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.\n\nList revision: 0. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.",
         );
     });
 
@@ -307,14 +329,6 @@ group("the routes", () => {
         assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1 });
     });
 
-    it("answers 409 for a write with no revision", async () => {
-        const { routes, request } = fakeWeb();
-        await assert.rejects(
-            routes.get("POST tasks/:conversation")!(request(7, { body: { items: [] } })),
-            /The list changed since you read it/,
-        );
-    });
-
     it("refuses a session this person cannot see", async () => {
         const { routes, request } = fakeWeb();
         for (const method of ["GET", "POST"]) {
@@ -330,6 +344,30 @@ group("the routes", () => {
         const handler = routes.get("POST tasks/:conversation")!;
         await assert.rejects(handler(request(7, { body: { items: [{ text: "", status: "pending" }] } })), /Every task needs text/);
         await assert.rejects(handler(request(7, { body: { items: "nope" } })), /tasks must be a list/);
+    });
+
+    it("answers 400 for a rev that is not a non-negative whole number", async () => {
+        const { routes, request } = fakeWeb();
+        for (const rev of [undefined, -1, 1.5, "0"]) {
+            await assert.rejects(
+                routes.get("POST tasks/:conversation")!(request(7, { body: { items: [], rev } })),
+                (failure: { status?: number }) => failure.status === 400,
+            );
+        }
+    });
+
+    it("reads a stored document without a revision as 0", async () => {
+        const { routes, request, lists } = fakeWeb();
+        const items = [{ text: "old task", status: "pending" }];
+        // A document stored before the revision field: `rev` is truly absent, not 0.
+        lists.set(7, { items });
+
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 0 });
+        // Revision 0 is current for it, so a write lands and adds the field.
+        const written = await routes.get("POST tasks/:conversation")!(
+            request(7, { body: { items: [...items, { text: "new", status: "active" }], rev: 0 } }),
+        );
+        assert.equal((written as { rev: number }).rev, 1);
     });
 
     it("keeps the old list when a write is refused", async () => {

@@ -78,6 +78,35 @@ export function cleanTasks(value: unknown): Task[] {
     });
 }
 
+/** Whether 2 lists hold the same tasks, in the same order: the same text and status for each. */
+function sameTasks(a: Task[], b: Task[]): boolean {
+    return a.length === b.length && a.every((task, at) => task.text === b[at].text && task.status === b[at].status);
+}
+
+/**
+ * The compare-and-set that both writers use. It writes `items` only when `rev` is the stored revision, and it
+ * increments the revision only when the items change, so the section's text changes exactly when the list does.
+ * It answers the live list and revision after the call, and whether the write was current and changed anything.
+ */
+function setList(doc: { items: Task[]; rev?: number }, rev: unknown, items: Task[]) {
+    // A document stored before the revision field has none: it is revision 0.
+    const current = doc.rev ?? 0;
+
+    if (rev !== current) {
+        return { wrote: false, changed: false, items: doc.items, rev: current };
+    }
+
+    if (sameTasks(doc.items, items)) {
+        // The same list: no write and no new revision, so nothing downstream, such as the section's text, changes.
+        return { wrote: true, changed: false, items, rev: current };
+    }
+
+    doc.items = items;
+    doc.rev = current + 1;
+
+    return { wrote: true, changed: true, items, rev: current + 1 };
+}
+
 /** A task's marker in the list text: pending, the active one, or done. */
 function marker(status: Status): string {
     return status === "done" ? "[x]" : status === "active" ? "[>]" : "[ ]";
@@ -107,17 +136,15 @@ const GUIDE =
     "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
 
 /**
- * The section's text for a list: the guide always, then the list and its revision when it has tasks. It is a
+ * The section's text for a list: the guide always, then the list when it has tasks, and the revision. It is a
  * function of the stored document alone - no clock, counter, or random order - so the provider's cache holds while
  * the document is unchanged.
  */
 function sectionText(items: Task[], rev: number): string {
-    if (items.length === 0) {
-        return GUIDE;
-    }
+    const list = items.length === 0 ? "" : `\n\n${describe(items)}`;
 
-    // The revision rides with the list, so Pi can pass it to todo_write. A write with another one is refused.
-    return `${GUIDE}\n\n${describe(items)}\n\nList revision: ${rev}. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.`;
+    // The revision rides with the text, so Pi can pass it to todo_write. A write with another one is refused.
+    return `${GUIDE}${list}\n\nList revision: ${rev}. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.`;
 }
 
 export default function createTodos(_host: unknown, web: Web) {
@@ -156,27 +183,11 @@ export default function createTodos(_host: unknown, web: Web) {
         replay: "safe",
         execute: async (args, api, context) => {
             const items = cleanTasks(args.tasks);
-            // What the transaction found: the live list, and whether this write landed.
-            const outcome = { wrote: false, items: [] as Task[], rev: 0 };
 
-            await api.commit(async (tx) => {
-                const doc = await tx.doc(Tasks, api.conversationId);
-                // A document from before the revision field has none: it is revision 0.
-                const rev = doc.rev ?? 0;
-                outcome.items = doc.items ?? [];
-                outcome.rev = rev;
-
-                if (args.rev !== rev) {
-                    // Stale: the list changed after the caller read it, so nothing is written.
-                    return;
-                }
-
-                doc.items = items;
-                doc.rev = rev + 1;
-                outcome.wrote = true;
-                outcome.items = items;
-                outcome.rev = rev + 1;
-            }, context);
+            const outcome = await api.commit(
+                async (tx) => setList(await tx.doc(Tasks, api.conversationId), args.rev, items),
+                context,
+            );
 
             if (!outcome.wrote) {
                 // The refusal carries the live list and its revision, so Pi can set the list again from them.
@@ -191,10 +202,13 @@ export default function createTodos(_host: unknown, web: Web) {
                 };
             }
 
-            publish(api.conversationId, outcome.items, outcome.rev);
+            if (outcome.changed) {
+                publish(api.conversationId, outcome.items, outcome.rev);
+            }
 
             return {
-                output: [{ type: "text" as const, text: describe(items) }],
+                // The revision is in the text because `details` is not model-facing: Pi reads it to write again.
+                output: [{ type: "text" as const, text: `${describe(items)}\n\nList revision: ${outcome.rev}.` }],
                 details: { items, rev: outcome.rev },
             };
         },
@@ -222,6 +236,7 @@ export default function createTodos(_host: unknown, web: Web) {
 
     web.route("POST", "tasks/:conversation", async (request) => {
         const conversation = sessionOf(request);
+        const rev: unknown = request.body.rev;
         let items: Task[];
 
         try {
@@ -230,28 +245,24 @@ export default function createTodos(_host: unknown, web: Web) {
             throw web.error(400, failure instanceof Error ? failure.message : "Invalid tasks.");
         }
 
+        // A revision that is not a whole number of 0 or more is a bad request, not a stale one.
+        if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) {
+            throw web.error(400, "rev must be a non-negative whole number.");
+        }
+
         // The revision is checked in the transaction, so 2 writers that read the same list cannot both land.
-        const outcome = await request.commit(async (tx) => {
-            const doc = await tx.doc(Tasks, conversation);
-            const rev = doc.rev ?? 0;
+        const outcome = await request.commit(async (tx) =>
+            setList(await tx.doc(Tasks, conversation), rev, items),
+        );
 
-            if (request.body.rev !== rev) {
-                // Missing or stale: nothing is written, and the caller reads the live list and revision again.
-                return { stale: true as const, items: doc.items ?? [], rev };
-            }
-
-            doc.items = items;
-            doc.rev = rev + 1;
-
-            return { stale: false as const, items, rev: doc.rev };
-        });
-
-        if (outcome.stale) {
+        if (!outcome.wrote) {
             // An error carries its words only, so the panel reads the live list and revision with GET.
             throw web.error(409, `${CHANGED} The list is at revision ${outcome.rev}.`);
         }
 
-        publish(conversation, outcome.items, outcome.rev);
+        if (outcome.changed) {
+            publish(conversation, outcome.items, outcome.rev);
+        }
 
         return { items: outcome.items, rev: outcome.rev };
     });
