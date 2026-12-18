@@ -1,4 +1,5 @@
 #!/bin/sh
 # No check, no go: a commit only lands when the tests pass.
-# Call node directly: a nested npm breaks where npm or node is not on the child shell's PATH.
-node --import ./scripts/pocket-resolve.mjs --test "test/**/*.test.ts"
+# Git's hook shell can miss node's folder, so add it when it exists.
+[ -d "/c/Program Files/nodejs" ] && PATH="/c/Program Files/nodejs:$PATH"
+npm run check
