@@ -11,10 +11,10 @@ const id = (value: number) => value as never;
 
 type Route = (request: unknown) => Promise<unknown>;
 
-// A web host as the extension uses it: it records the client, the routes and the events, and stores one list for
-// each session. The real snapshot and commit read the app's documents; here a Map does the same job.
+// A web host as the extension uses it: it records the client, the routes and the events, and stores one list and
+// one revision for each session. The real snapshot and commit read the app's documents; here a Map does the same job.
 function fakeWeb() {
-    const lists = new Map<number, Task[]>();
+    const lists = new Map<number, { items: Task[]; rev: number }>();
     const routes = new Map<string, Route>();
     const sent: { name: string; data: unknown }[] = [];
     const clients: { name: string; options: unknown }[] = [];
@@ -38,18 +38,20 @@ function fakeWeb() {
         params: { conversation: String(conversation) },
         sessions: () => [{ id: 7 }, { id: 8 }],
         context: {},
-        snapshot: async () => ({ items: lists.get(conversation) ?? [] }),
-        commit: async (run: (tx: unknown) => Promise<void>) => {
-            await run({
-                doc: async () => {
-                    // The code sets `.items` on the object the doc resolves to, so the Map holds that object.
-                    let entry = lists.get(conversation);
-                    if (!entry) {
-                        entry = [];
-                        lists.set(conversation, entry);
-                    }
-                    return { get items() { return entry; }, set items(value: Task[]) { entry = value; lists.set(conversation, value); } };
-                },
+        snapshot: async () => lists.get(conversation),
+        commit: async (run: (tx: unknown) => Promise<unknown>) => {
+            const found = lists.get(conversation);
+            const stored = found ?? { items: [], rev: 0 };
+            if (!found) {
+                lists.set(conversation, stored);
+            }
+            return run({
+                doc: async () => ({
+                    get items() { return stored.items; },
+                    set items(value: Task[]) { stored.items = value; },
+                    get rev() { return stored.rev; },
+                    set rev(value: number) { stored.rev = value; },
+                }),
             });
         },
         ...extra,
@@ -134,18 +136,41 @@ group("the todo_write tool", () => {
         assert.match(toolOf(fakeWeb().extension).description, /whole list/);
     });
 
-    it("saves the list and returns it", async () => {
+    it("saves the list and returns its new revision", async () => {
         const { extension, lists, sent, request } = fakeWeb();
         const items: Task[] = [{ text: "ship it", status: "active" }];
         const result = await toolOf(extension).execute(
-            { tasks: items },
+            { tasks: items, rev: 0 },
             { conversationId: id(7), commit: request(7).commit } as never,
             {} as never,
         );
 
-        assert.deepEqual((result as { details: unknown }).details, { items });
-        assert.deepEqual(lists.get(7), items);
-        assert.deepEqual(sent, [{ name: "todos", data: { conversation: 7, items } }]);
+        assert.deepEqual((result as { details: unknown }).details, { items, rev: 1 });
+        assert.deepEqual(lists.get(7), { items, rev: 1 });
+        assert.deepEqual(sent, [{ name: "todos", data: { conversation: 7, items, rev: 1 } }]);
+    });
+
+    it("a stale write after a panel edit is refused, and the panel's list survives", async () => {
+        const { extension, routes, request } = fakeWeb();
+        const edited: Task[] = [{ text: "from the panel", status: "pending" }];
+
+        // The person edits the list in the panel: revision 0 -> 1.
+        await routes.get("POST tasks/:conversation")!(request(7, { body: { items: edited, rev: 0 } }));
+
+        // Pi still holds revision 0, and its own list.
+        const result = (await toolOf(extension).execute(
+            { tasks: [{ text: "from Pi", status: "active" }], rev: 0 },
+            { conversationId: id(7), commit: request(7).commit } as never,
+            {} as never,
+        )) as { output: { text: string }[]; details: { items: Task[]; rev: number } };
+
+        // The write is refused, so the panel's edit is still the stored list.
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: edited, rev: 1 });
+        // The tool result holds the live list and its revision, and the words that tell Pi what to do.
+        assert.deepEqual(result.details, { items: edited, rev: 1 });
+        assert.match(result.output[0].text, /The list changed since you read it; set the whole list again from this one\./);
+        assert.match(result.output[0].text, /from the panel/);
+        assert.match(result.output[0].text, /List revision: 1\./);
     });
 });
 
@@ -154,14 +179,18 @@ group("the todos section", () => {
         extension.sections!.find((each) => each.key === "todos")!;
 
     // The section's input as Pi Pocket gives it, and what it asked the document reader for.
-    const render = async (lists: Map<number, Task[]> = new Map(), conversation = 7, context = {}) => {
+    const render = async (
+        lists: Map<number, { items: Task[]; rev: number }> = new Map(),
+        conversation = 7,
+        context = {},
+    ) => {
         const calls: unknown[][] = [];
         const input = {
             conversationId: id(conversation),
             read: {
                 snapshot: async (...args: unknown[]) => {
                     calls.push(args);
-                    return { items: lists.get(conversation) ?? [] };
+                    return lists.get(conversation);
                 },
             },
         };
@@ -182,16 +211,19 @@ group("the todos section", () => {
     });
 
     it("shows this session's list with a marker for each status", async () => {
-        const lists = new Map<number, Task[]>([
+        const lists = new Map([
             [
                 7,
-                [
-                    { text: "one", status: "done" },
-                    { text: "two", status: "active" },
-                    { text: "three", status: "pending" },
-                ],
+                {
+                    items: [
+                        { text: "one", status: "done" },
+                        { text: "two", status: "active" },
+                        { text: "three", status: "pending" },
+                    ],
+                    rev: 0,
+                },
             ],
-            [8, [{ text: "only mine", status: "pending" }]],
+            [8, { items: [{ text: "only mine", status: "pending" }], rev: 0 }],
         ]);
         const context = {};
 
@@ -199,7 +231,7 @@ group("the todos section", () => {
 
         assert.equal(
             first.text,
-            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three",
+            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\nList revision: 0. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.",
         );
         // It reads this module's document, for the session that asks, with the context of the request.
         assert.equal(first.calls.length, 1);
@@ -207,13 +239,19 @@ group("the todos section", () => {
         assert.equal(first.calls[0][1], 7);
         assert.equal(first.calls[0][2], context);
         // Each session sees its own list, not another's.
-        assert.match((await render(lists, 8)).text!, /\[ \] only mine$/);
+        assert.match((await render(lists, 8)).text!, /\[ \] only mine$/m);
+    });
+
+    it("carries the list revision, so Pi can pass it to todo_write", async () => {
+        const lists = new Map([[7, { items: [{ text: "one", status: "active" }], rev: 4 }]]);
+
+        assert.match((await render(lists)).text!, /List revision: 4\./);
     });
 
     it("gives the same text while the list is unchanged", async () => {
-        // Two equal lists, each a fresh object: the text follows the list, not the object's identity.
-        const before = new Map<number, Task[]>([[7, [{ text: "one", status: "active" }]]]);
-        const after = new Map<number, Task[]>([[7, [{ text: "one", status: "active" }]]]);
+        // Two equal documents, each a fresh object: the text follows the document, not the object's identity.
+        const before = new Map([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
+        const after = new Map([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
 
         assert.equal((await render(before)).text, (await render(after)).text);
     });
@@ -227,24 +265,54 @@ group("the routes", () => {
 
     it("reads an empty list for a session with none", async () => {
         const { routes, request } = fakeWeb();
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: [] });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: [], rev: 0 });
     });
 
-    it("writes a list, then reads it back", async () => {
+    it("writes a list, then reads it back with its revision", async () => {
         const { routes, request } = fakeWeb();
         const items = [{ text: "ship it", status: "active" }];
-        const written = await routes.get("POST tasks/:conversation")!(request(7, { body: { items } }));
-        assert.deepEqual(written, { items });
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items });
+        const written = await routes.get("POST tasks/:conversation")!(request(7, { body: { items, rev: 0 } }));
+        assert.deepEqual(written, { items, rev: 1 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1 });
         // Each session has its own list.
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(8)), { items: [] });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(8)), { items: [], rev: 0 });
     });
 
     it("tells the open tabs what the list is now", async () => {
         const { routes, sent, request } = fakeWeb();
         const items = [{ text: "ship it", status: "done" }];
-        await routes.get("POST tasks/:conversation")!(request(7, { body: { items } }));
-        assert.deepEqual(sent, [{ name: "todos", data: { conversation: 7, items } }]);
+        await routes.get("POST tasks/:conversation")!(request(7, { body: { items, rev: 0 } }));
+        assert.deepEqual(sent, [{ name: "todos", data: { conversation: 7, items, rev: 1 } }]);
+    });
+
+    it("answers 409 for a stale revision, and changes nothing", async () => {
+        const { routes, request } = fakeWeb();
+        const items = [{ text: "the panel's", status: "pending" }];
+        await routes.get("POST tasks/:conversation")!(request(7, { body: { items, rev: 0 } }));
+
+        // A writer that still holds revision 0.
+        await assert.rejects(
+            routes.get("POST tasks/:conversation")!(
+                request(7, { body: { items: [{ text: "Pi's", status: "active" }], rev: 0 } }),
+            ),
+            (failure: { status?: number; message: string }) => {
+                assert.equal(failure.status, 409);
+                assert.match(failure.message, /The list changed since you read it; set the whole list again from this one\./);
+                assert.match(failure.message, /revision 1/);
+
+                return true;
+            },
+        );
+        // The stale write changed nothing.
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1 });
+    });
+
+    it("answers 409 for a write with no revision", async () => {
+        const { routes, request } = fakeWeb();
+        await assert.rejects(
+            routes.get("POST tasks/:conversation")!(request(7, { body: { items: [] } })),
+            /The list changed since you read it/,
+        );
     });
 
     it("refuses a session this person cannot see", async () => {
@@ -267,8 +335,12 @@ group("the routes", () => {
     it("keeps the old list when a write is refused", async () => {
         const { routes, request } = fakeWeb();
         const items = [{ text: "keep me", status: "pending" }];
-        await routes.get("POST tasks/:conversation")!(request(7, { body: { items } }));
-        await assert.rejects(routes.get("POST tasks/:conversation")!(request(7, { body: { items: [{ text: "", status: "pending" }] } })));
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items });
+        await routes.get("POST tasks/:conversation")!(request(7, { body: { items, rev: 0 } }));
+        await assert.rejects(
+            routes.get("POST tasks/:conversation")!(
+                request(7, { body: { items: [{ text: "", status: "pending" }], rev: 1 } }),
+            ),
+        );
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1 });
     });
 });

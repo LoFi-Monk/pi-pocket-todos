@@ -21,7 +21,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 ## Two writers
 
-- **R8.** The panel and the tool are 2 writers on 1 list, and a write does not silently drop the other writer's change. `open`: the merge rule. Check: none yet.
+- **R8.** The panel and the tool are 2 writers on 1 list, and a write does not silently drop the other writer's change: each write is a compare-and-set on the list revision, and a stale write changes nothing. `settled`. Check: `a stale write after a panel edit` in `todos.test.ts`. See ADR 0002.
 
 ## The gate
 

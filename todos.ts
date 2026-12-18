@@ -23,17 +23,26 @@ const MAX_TASKS = 50;
 /** A task is one line of this many characters at most. */
 const MAX_TEXT = 200;
 
-/** Each session's tasks, in order. A document kind is stored data: named after the module, never renamed. */
-const Tasks = defineDoc<{ items: Task[] }>({
+/**
+ * Each session's tasks, in order, with the revision of the list. A write lands only when its revision is the stored
+ * one, so the panel and Pi cannot silently replace each other's edit. A document kind is stored data: named after
+ * the module, never renamed.
+ */
+const Tasks = defineDoc<{ items: Task[]; rev: number }>({
     kind: "x.todos.list",
+    // `rev` is additive and read as 0 when it is absent (`stored?.rev ?? 0`), so a document stored before it stays
+    // valid, and the version does not change for a field with a fallback.
     version: 1,
     scope: "conversation",
     history: "latest",
     // A fork continues the work that the list describes, so it starts with the list as it is.
     fork: "current",
-    initial: () => ({ items: [] }),
+    initial: () => ({ items: [], rev: 0 }),
     checkpointWhen: () => false,
 });
+
+/** What a writer reads when its revision is not the stored one: it must set the whole list again from the live one. */
+const CHANGED = "The list changed since you read it; set the whole list again from this one.";
 
 /**
  * The list as it is stored, from what the tool or the panel gives: at most 50 tasks, each one line of at most 200
@@ -98,24 +107,26 @@ const GUIDE =
     "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
 
 /**
- * The section's text for a list: the guide always, then the list when it has tasks. It is a function of the list
- * alone - no clock, counter, or random order - so the provider's cache holds while the list is unchanged.
+ * The section's text for a list: the guide always, then the list and its revision when it has tasks. It is a
+ * function of the stored document alone - no clock, counter, or random order - so the provider's cache holds while
+ * the document is unchanged.
  */
-function sectionText(items: Task[]): string {
+function sectionText(items: Task[], rev: number): string {
     if (items.length === 0) {
         return GUIDE;
     }
 
-    return `${GUIDE}\n\n${describe(items)}`;
+    // The revision rides with the list, so Pi can pass it to todo_write. A write with another one is refused.
+    return `${GUIDE}\n\n${describe(items)}\n\nList revision: ${rev}. Pass it as rev to todo_write: a write with another revision is refused, and returns the live list.`;
 }
 
 export default function createTodos(_host: unknown, web: Web) {
     // The panel beside the conversation, in the owner's tabs.
     web.client("todos", { access: "owner" });
 
-    /** Tell the open tabs of a session what its list is now. */
-    const publish = (conversation: ConversationId, items: Task[]) => {
-        web.send("todos", { conversation, items });
+    /** Tell the open tabs of a session what its list is now, with the revision that their next write must carry. */
+    const publish = (conversation: ConversationId, items: Task[], rev: number) => {
+        web.send("todos", { conversation, items, rev });
     };
 
     // No `readOnlyHint`: this tool writes the session's list, and plan mode runs every tool that claims it only reads.
@@ -135,20 +146,56 @@ export default function createTodos(_host: unknown, web: Web) {
                 }),
                 { description: "Every task, in order. It replaces the list." },
             ),
+            rev: Type.Number({
+                description:
+                    "The list revision you read, from the todos section or a todo_write answer. A write with another revision is refused.",
+            }),
         }),
-        // It replaces the whole list, so a second run after a restart gives the same list.
+        // A second run after a restart changes nothing when the first one landed: its revision is then stale, so it
+        // is refused and returns the live list. A replay never writes the same list twice.
         replay: "safe",
         execute: async (args, api, context) => {
             const items = cleanTasks(args.tasks);
+            // What the transaction found: the live list, and whether this write landed.
+            const outcome = { wrote: false, items: [] as Task[], rev: 0 };
 
             await api.commit(async (tx) => {
-                (await tx.doc(Tasks, api.conversationId)).items = items;
+                const doc = await tx.doc(Tasks, api.conversationId);
+                // A document from before the revision field has none: it is revision 0.
+                const rev = doc.rev ?? 0;
+                outcome.items = doc.items ?? [];
+                outcome.rev = rev;
+
+                if (args.rev !== rev) {
+                    // Stale: the list changed after the caller read it, so nothing is written.
+                    return;
+                }
+
+                doc.items = items;
+                doc.rev = rev + 1;
+                outcome.wrote = true;
+                outcome.items = items;
+                outcome.rev = rev + 1;
             }, context);
-            publish(api.conversationId, items);
+
+            if (!outcome.wrote) {
+                // The refusal carries the live list and its revision, so Pi can set the list again from them.
+                return {
+                    output: [
+                        {
+                            type: "text" as const,
+                            text: `${CHANGED}\n\n${describe(outcome.items)}\n\nList revision: ${outcome.rev}.`,
+                        },
+                    ],
+                    details: { items: outcome.items, rev: outcome.rev },
+                };
+            }
+
+            publish(api.conversationId, outcome.items, outcome.rev);
 
             return {
                 output: [{ type: "text" as const, text: describe(items) }],
-                details: { items },
+                details: { items, rev: outcome.rev },
             };
         },
     });
@@ -170,7 +217,7 @@ export default function createTodos(_host: unknown, web: Web) {
         const conversation = sessionOf(request);
         const stored = await request.snapshot(Tasks, conversation, request.context);
 
-        return { items: stored?.items ?? [] };
+        return { items: stored?.items ?? [], rev: stored?.rev ?? 0 };
     });
 
     web.route("POST", "tasks/:conversation", async (request) => {
@@ -183,12 +230,30 @@ export default function createTodos(_host: unknown, web: Web) {
             throw web.error(400, failure instanceof Error ? failure.message : "Invalid tasks.");
         }
 
-        await request.commit(async (tx) => {
-            (await tx.doc(Tasks, conversation)).items = items;
-        });
-        publish(conversation, items);
+        // The revision is checked in the transaction, so 2 writers that read the same list cannot both land.
+        const outcome = await request.commit(async (tx) => {
+            const doc = await tx.doc(Tasks, conversation);
+            const rev = doc.rev ?? 0;
 
-        return { items };
+            if (request.body.rev !== rev) {
+                // Missing or stale: nothing is written, and the caller reads the live list and revision again.
+                return { stale: true as const, items: doc.items ?? [], rev };
+            }
+
+            doc.items = items;
+            doc.rev = rev + 1;
+
+            return { stale: false as const, items, rev: doc.rev };
+        });
+
+        if (outcome.stale) {
+            // An error carries its words only, so the panel reads the live list and revision with GET.
+            throw web.error(409, `${CHANGED} The list is at revision ${outcome.rev}.`);
+        }
+
+        publish(conversation, outcome.items, outcome.rev);
+
+        return { items: outcome.items, rev: outcome.rev };
     });
 
     // Each request shows this session's own list, so an agent sees what the panel and the tool wrote, also
@@ -196,7 +261,7 @@ export default function createTodos(_host: unknown, web: Web) {
     const guide = section("todos", async (input, context) => {
         const stored = await input.read.snapshot(Tasks, input.conversationId, context);
 
-        return sectionText(stored?.items ?? []);
+        return sectionText(stored?.items ?? [], stored?.rev ?? 0);
     });
 
     return defineExtension({ name: "todos", tools: [todoWrite], sections: [guide] });

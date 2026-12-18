@@ -13,8 +13,11 @@ export default function setup(pocket) {
 
     pocket.style("style.css");
 
-    /** The list of the session that the tab shows: one copy for the panel and the status line. */
-    let shown = { conversation: null, items: [], error: null };
+    /**
+     * The list of the session that the tab shows, with the revision a write must carry: one copy for the panel and
+     * the status line.
+     */
+    let shown = { conversation: null, items: [], rev: 0, error: null };
     /** What the panel's drawing listens to. */
     const listeners = new Set();
     let panel = null;
@@ -57,8 +60,8 @@ export default function setup(pocket) {
         }
     };
 
-    const publish = (conversation, items, error = null) => {
-        shown = { conversation, items, error };
+    const publish = (conversation, items, rev, error = null) => {
+        shown = { conversation, items, rev, error };
 
         for (const listener of listeners) {
             listener(shown);
@@ -80,8 +83,9 @@ export default function setup(pocket) {
         }, []);
 
         /**
-         * Send the list the person made. It shows at once, and goes back if the server refuses it. The handlers read
-         * `shown`, which is always what the server has, not what this drawing saw.
+         * Send the list the person made, with the revision this tab read. It shows at once, and goes back if the
+         * server refuses it. The handlers read `shown`, which is always what the server has, not what this drawing
+         * saw.
          */
         const write = (items) => {
             const conversation = pocket.conversationId();
@@ -90,12 +94,26 @@ export default function setup(pocket) {
                 return;
             }
 
-            const before = shown.items;
+            const before = shown;
+            const rev = shown.rev;
 
-            publish(conversation, items);
-            pocket.api(`tasks/${conversation}`, { items }).catch((failure) => {
-                publish(conversation, before, failure.message);
-            });
+            publish(conversation, items, rev);
+            pocket.api(`tasks/${conversation}`, { items, rev }).then(
+                (answer) => publish(conversation, answer.items, answer.rev),
+                (failure) => {
+                    if (failure.status !== 409) {
+                        publish(conversation, before.items, before.rev, failure.message);
+
+                        return;
+                    }
+
+                    // The list moved under this edit: show the live one and the reason, so the person can redo it.
+                    pocket.api(`tasks/${conversation}`).then(
+                        (answer) => publish(conversation, answer.items, answer.rev, failure.message),
+                        () => publish(conversation, before.items, before.rev, failure.message),
+                    );
+                },
+            );
         };
 
         const toggle = (at) => {
@@ -213,7 +231,7 @@ export default function setup(pocket) {
     // The list of the session that the tab shows, at once and each time another one opens.
     pocket.onConversation((conversation) => {
         if (conversation === null) {
-            publish(null, []);
+            publish(null, [], 0);
 
             return;
         }
@@ -222,17 +240,17 @@ export default function setup(pocket) {
             (answer) => {
                 // The person may have opened another session while it loaded.
                 if (pocket.conversationId() === conversation) {
-                    publish(conversation, answer.items);
+                    publish(conversation, answer.items, answer.rev);
                 }
             },
-            (failure) => publish(conversation, [], failure.message),
+            (failure) => publish(conversation, [], 0, failure.message),
         );
     });
 
-    // A change from Pi's tool, or from another tab.
-    pocket.on("todos", ({ conversation, items }) => {
+    // A change from Pi's tool, or from another tab: take its revision too, so the next write is not refused.
+    pocket.on("todos", ({ conversation, items, rev }) => {
         if (conversation === pocket.conversationId()) {
-            publish(conversation, items);
+            publish(conversation, items, rev);
         }
     });
 
