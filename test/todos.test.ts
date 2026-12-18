@@ -220,7 +220,7 @@ group("the todos section", () => {
     // The guide and the revision line as the section gives them, verbatim: the rule for every request, then the
     // list, then the number that Pi passes to the next write.
     const GUIDE =
-        "Current session task list. This section refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and `todo_write` result. Use the list as the plan for multi-step work; the person's latest message decides what to do now. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
+        "Current session task list. This section refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and `todo_write` result. Use the list as the plan for multi-step work; the person's latest message decides what to do now. When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Call todo_write only when the list changes. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
     const revision = (rev: number) => `Current revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.`;
 
     // The section's input as Pi Pocket gives it, and what it asked the document reader for.
@@ -248,14 +248,20 @@ group("the todos section", () => {
         assert.equal(text, `${GUIDE}\n\n${revision(0)}`);
     });
 
-    it("opens with the current-list rule, so the latest chat and the live list win", async () => {
+    it("holds the precedence rule, the 3+ steps rule, and the short revision line", async () => {
         const { text } = await render();
 
+        // The live list and the latest chat win over earlier lists, answers and tool results.
         assert.ok(text!.startsWith("Current session task list. This section refreshes before every request."));
         assert.match(text!, /supersede every earlier task list, answer, and `todo_write` result/);
         assert.match(text!, /the person's latest message decides what to do now/);
+        // The 3+ steps rule stays, with the whole list written before the first step.
+        assert.match(text!, /3 steps or more/);
+        assert.match(text!, /write the whole list before the first step/);
+        assert.match(text!, /only when the list changes/);
         // The trigger to execute stays: the list is worked in order, and a test comes before any fence.
         assert.match(text!, /Work the list in order, mark the task you are on active/);
+        assert.match(text!, /mark it done as soon as it is finished/);
         assert.match(text!, /Test before any fence\./);
         // The short revision line closes the text.
         assert.match(text!, /Current revision: 0\. Pass this number as `rev` to `todo_write`\.$/);
