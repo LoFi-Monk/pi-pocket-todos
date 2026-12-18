@@ -179,6 +179,27 @@ const step = (over: Partial<Parameters<typeof nextStep>[0]> = {}) =>
 /** The gate document that the fake stored. */
 const gateDoc = (fake: ReturnType<typeof fakeWeb>) => fake.docs.get(fake.key(GateDoc.definition.kind)) as StoredGate;
 
+/** An item queued in the inbox: owner input (`steer`, `followUp`), or a write such as a reset. */
+type InboxItem = { mode: "steer" | "followUp" | "write"; entry?: { head?: "self" | number } };
+
+/**
+ * The continuation the harness would take from the step's decision, modeled from pi-durable: after the onYield tasks
+ * are terminal, `concludeAnswer` takes the first continuation only when the inbox holds no steer or followUp item and
+ * no queued reset (`takesContinuation` in dist/harness/generation.js; `hasQueuedReset` in dist/harness/inbox.js).
+ * Otherwise the answer stands and the queued owner input is placed instead. The gate cannot see the inbox: HookApi
+ * has no inbox read, so the harness is what pre-empts it, and the test models that rule over the gate's real decision.
+ */
+const concluded = (decision: unknown, inbox: InboxItem[] = []) => {
+    const continuation = (decision as { outcome?: { result?: { continue?: unknown } } } | undefined)?.outcome?.result
+        ?.continue;
+    const taken =
+        continuation !== undefined &&
+        !inbox.some((item) => item.mode === "steer" || item.mode === "followUp") &&
+        !inbox.some((item) => item.mode === "write" && item.entry?.head === "self");
+
+    return taken ? continuation : undefined;
+};
+
 group("the gate document", () => {
     it("is off, capped at 5, when nothing is stored", () => {
         assert.deepEqual(gateOf(undefined), { on: false, cap: DEFAULT_CAP, uncapped: false });
@@ -416,6 +437,25 @@ group("the step task", () => {
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
         // Nothing is left, so the loop state is cleared, and a task added later starts a new loop.
         assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
+    });
+
+    it("drops its continuation when new owner input is queued", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+
+        await fake.runStep(await ask(fake));
+
+        // The step did decide to continue: with no owner input, the harness takes that continuation.
+        assert.equal(concluded(fake.outcome()), continueMessage(1, ON));
+
+        // A queued steer, a queued followUp, or a pending reset each drop it, so the owner's input runs first
+        // (ADR 0003, rule 9). Each case fails if a continuation is taken in that state.
+        for (const inbox of [
+            [{ mode: "steer" }],
+            [{ mode: "followUp" }],
+            [{ mode: "write", entry: { head: "self" } }],
+        ] as InboxItem[][]) {
+            assert.equal(concluded(fake.outcome(), inbox), undefined, JSON.stringify(inbox));
+        }
     });
 
     it("does not continue twice for the same answer", async () => {
