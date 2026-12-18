@@ -6,6 +6,7 @@
   "license": "MIT",
   "scripts": {
     "check": "node --import ./scripts/pocket-resolve.mjs --test \"test/**/*.test.ts\"",
+    "install:ext": "node scripts/install.mjs",
     "prepare": "git config core.hooksPath .githooks"
   }
 }
