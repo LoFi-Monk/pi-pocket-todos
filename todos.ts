@@ -95,7 +95,7 @@ export function describe(items: Task[]): string {
  * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
  */
 const GUIDE =
-    "When the work has 3 steps or more, plan with todo_write: write the whole list before the first step; change it with todo_write (the whole list). Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence.";
+    "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
 
 /**
  * The section's text for a list: the guide always, then the list when it has tasks. It is a function of the list

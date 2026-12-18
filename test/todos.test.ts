@@ -153,21 +153,32 @@ group("the todos section", () => {
     const sectionOf = (extension: ReturnType<typeof fakeWeb>["extension"]) =>
         extension.sections!.find((each) => each.key === "todos")!;
 
-    // The section's input as Pi Pocket gives it: this session's id, and a reader of its documents.
-    const inputFor = (lists: Map<number, Task[]>, conversation: number) =>
-        ({
+    // The section's input as Pi Pocket gives it, and what it asked the document reader for.
+    const render = async (lists: Map<number, Task[]> = new Map(), conversation = 7, context = {}) => {
+        const calls: unknown[][] = [];
+        const input = {
             conversationId: id(conversation),
-            read: { snapshot: async () => ({ items: lists.get(conversation) ?? [] }) },
-        }) as never;
+            read: {
+                snapshot: async (...args: unknown[]) => {
+                    calls.push(args);
+                    return { items: lists.get(conversation) ?? [] };
+                },
+            },
+        };
 
-    const render = (lists: Map<number, Task[]>, conversation = 7) =>
-        sectionOf(fakeWeb().extension).render(inputFor(lists, conversation), {} as never);
+        const text = await sectionOf(fakeWeb().extension).render(input as never, context as never);
 
-    it("gives the 3+ steps line and no markers when the list is empty", async () => {
-        const text = (await render(new Map()))!;
+        return { text, calls, context };
+    };
 
-        assert.match(text, /3 steps or more/);
-        assert.doesNotMatch(text, /\[[ x>]\]/);
+    it("gives the guide line only when the list is empty", async () => {
+        const { text } = await render();
+
+        // The full text, pinned: the guide, and no marker lines.
+        assert.equal(
+            text,
+            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.",
+        );
     });
 
     it("shows this session's list with a marker for each status", async () => {
@@ -182,19 +193,29 @@ group("the todos section", () => {
             ],
             [8, [{ text: "only mine", status: "pending" }]],
         ]);
+        const context = {};
+
+        const first = await render(lists, 7, context);
 
         assert.equal(
-            await render(lists),
-            "When the work has 3 steps or more, plan with todo_write: write the whole list before the first step; change it with todo_write (the whole list). Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence.\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three",
+            first.text,
+            "When the work has 3 steps or more, or when the person asks for a plan, plan with todo_write: write the whole list before the first step, and revise it when the plan changes. Set the whole list each time. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three",
         );
+        // It reads this module's document, for the session that asks, with the context of the request.
+        assert.equal(first.calls.length, 1);
+        assert.equal((first.calls[0][0] as { definition: { kind: string } }).definition.kind, "x.todos.list");
+        assert.equal(first.calls[0][1], 7);
+        assert.equal(first.calls[0][2], context);
         // Each session sees its own list, not another's.
-        assert.match((await render(lists, 8))!, /\[ \] only mine$/);
+        assert.match((await render(lists, 8)).text!, /\[ \] only mine$/);
     });
 
     it("gives the same text while the list is unchanged", async () => {
-        const lists = new Map<number, Task[]>([[7, [{ text: "one", status: "active" }]]]);
+        // Two equal lists, each a fresh object: the text follows the list, not the object's identity.
+        const before = new Map<number, Task[]>([[7, [{ text: "one", status: "active" }]]]);
+        const after = new Map<number, Task[]>([[7, [{ text: "one", status: "active" }]]]);
 
-        assert.equal(await render(lists), await render(lists));
+        assert.equal((await render(before)).text, (await render(after)).text);
     });
 });
 
