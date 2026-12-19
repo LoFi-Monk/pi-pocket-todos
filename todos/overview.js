@@ -240,9 +240,10 @@ export default function setupOverview(pocket) {
                             <${Icon} path=${ROW_ICONS[row.state]} size=${18} />
                         </span>
                         <span class="td-overview-main">
-                            <span class="td-overview-title"
-                                >${row.title || `Session ${row.session}`} -- ${row.session}</span
-                            >
+                            <span class="td-overview-head">
+                                <span class="td-overview-title">${row.title || `Session ${row.session}`}</span>
+                                <span class="td-session-chip">${row.session}</span>
+                            </span>
                             <span class="td-overview-progress">
                                 <span class="td-bar td-overview-track" aria-hidden="true">
                                     <span class="td-fill" style=${`width: ${bar.percent}%`}></span>

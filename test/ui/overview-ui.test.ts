@@ -218,12 +218,13 @@ it("shows the rows and their icons, the ∞ badge, a folded list with a progress
     // The settings gear stays at the top of the page.
     assert.equal(await page.locator(".td-gear").count(), 1);
 
-    // One row for each session, with its title and its session id after it.
+    // One row for each session, with its title and its session id in a chip after it.
     assert.equal(await page.locator(".td-overview-row").count(), 2);
     assert.deepEqual(await page.$$eval(".td-overview-title", (nodes) => nodes.map((n) => n.textContent)), [
-        "Seven -- 7",
-        "Eight -- 8",
+        "Seven",
+        "Eight",
     ]);
+    assert.deepEqual(await page.$$eval(".td-session-chip", (nodes) => nodes.map((n) => n.textContent)), ["7", "8"]);
 
     // Each row's icon follows its state, and the states differ.
     assert.deepEqual(await page.$$eval(".td-overview-icon", (nodes) => nodes.map((n) => n.dataset.state)), [
@@ -409,7 +410,8 @@ it("reads again when the page becomes visible or the window gets focus", async (
     await page.waitForFunction(
         () =>
             document.querySelectorAll(".td-overview-row").length === 1 &&
-            document.querySelector(".td-overview-title")?.textContent === "Seven -- 7",
+            document.querySelector(".td-overview-title")?.textContent === "Seven" &&
+            document.querySelector(".td-session-chip")?.textContent === "7",
     );
     assert.ok((await reads()) > afterVisible, "a window focus reads the route again");
 
@@ -536,11 +538,16 @@ it("filters by All, Unfinished, Done, sorts Newest and Oldest, and pins an uncap
     assert.equal(await pressed("Filter", "All"), "true");
     assert.equal(await pressed("Sort", "Newest"), "true");
 
-    // An empty title falls back to the session's number, and the id still follows it.
+    // An empty title falls back to the session's number, and the id still follows it as a chip.
     assert.deepEqual(await page.$$eval(".td-overview-title", (nodes) => nodes.map((n) => n.textContent)), [
-        "Session 9 -- 9",
-        "Seven -- 7",
-        "Eight -- 8",
+        "Session 9",
+        "Seven",
+        "Eight",
+    ]);
+    assert.deepEqual(await page.$$eval(".td-session-chip", (nodes) => nodes.map((n) => n.textContent)), [
+        "9",
+        "7",
+        "8",
     ]);
 
     // Unfinished keeps the sessions still holding work, and the uncapped run.
