@@ -93,6 +93,12 @@
     content: none;
 }
 
+/* A done step's path is complete, so its connector is solid in the success colour, not dotted like the steps
+   still to come. --ok holds 5.05:1 on the light ground and 9.35:1 on the dark default. */
+.td-task.td-done::before {
+    border-left: 2px solid var(--ok);
+}
+
 /* The marker is the step's circle; it stays a button, since a tap on it toggles the task. */
 .td-check {
     display: flex;
