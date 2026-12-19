@@ -665,7 +665,12 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
         "nowrap",
     );
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".td-cap")!).textAlign), "right");
-    assert.ok(((await cap.boundingBox())?.width ?? 0) < 40, "the cap field stays compact");
+    const capBox = await cap.boundingBox();
+    assert.deepEqual(
+        capBox && { width: Math.round(capBox.width), height: Math.round(capBox.height) },
+        { width: 56, height: 32 },
+        "the cap field stays a compact number",
+    );
     const addBox = await page.locator(".td-add input").boundingBox();
     const gateBox = await page.locator(".td-gate-row").first().boundingBox();
     assert.ok(addBox && gateBox && Math.abs(addBox.x - gateBox.x) <= 1, "the gate row lines up with the Add field");
@@ -934,4 +939,93 @@ it("keeps the pending ring and the connector legible in the light and the dark t
     assert.ok(dark.connector >= 2.5, `the connector is ${dark.connector.toFixed(2)}:1 in dark, under 2.5:1`);
 
     await page.close();
+});
+
+it("gives every panel control a 44 px target on a phone, and 24 px at least on a desktop", async () => {
+    // A control's target is its box or its hit-area pseudo-element, whichever is larger: the 20 px circle
+    // carries a 44 px hit area, so the test must measure the tap, not the drawing.
+    const targetSize = (page: Page, selector: string) =>
+        page.evaluate((selector) => {
+            const element = document.querySelector(selector);
+
+            if (!element) throw new Error(`no element for ${selector}`);
+
+            const box = element.getBoundingClientRect();
+            const hit = getComputedStyle(element, "::after");
+            const hitWidth = hit.content === "none" ? 0 : Number.parseFloat(hit.width);
+            const hitHeight = hit.content === "none" ? 0 : Number.parseFloat(hit.height);
+
+            return {
+                width: Math.max(box.width, Number.isFinite(hitWidth) ? hitWidth : 0),
+                height: Math.max(box.height, Number.isFinite(hitHeight) ? hitHeight : 0),
+            };
+        }, selector);
+    const exactBox = async (page: Page, selector: string) => {
+        const found = await page.locator(selector).first().boundingBox();
+
+        return found && { width: Math.round(found.width), height: Math.round(found.height) };
+    };
+    const controls = [
+        ".td-task:nth-child(1) .td-check",
+        ".td-task:nth-child(1) .td-drop",
+        ".td-gear",
+        ".td-clear-done",
+        ".td-clear-unfinished",
+        ".td-clear-tasks",
+        ".td-gate-row",
+        ".td-add input",
+        ".td-add .button",
+    ];
+
+    // A phone: 390 x 844 with a touch screen, so the pointer is coarse and the delete mark is not hover-only.
+    const phone = await browser!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await phone.newPage();
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    for (const selector of controls) {
+        const size = await targetSize(page, selector);
+
+        assert.ok(size.width >= 44 && size.height >= 44, `${selector} is ${size.width}x${size.height}, under 44`);
+    }
+
+    // The row is 44 tall, so the circle's hit area fills it and ends at its edge: a point in the next row hits
+    // the next row's check, never this one's.
+    assert.equal((await exactBox(page, ".td-task"))?.height, 44);
+    assert.equal(
+        await page.evaluate(() => {
+            const rows = document.querySelectorAll(".td-task");
+            const next = rows[1].getBoundingClientRect();
+
+            return document.elementFromPoint(next.left + 2, next.top + 2)?.closest(".td-task") === rows[1];
+        }),
+        true,
+    );
+    // The gate's rows grow with the pointer, and its checkbox stays 18 px; the cap stays a compact number.
+    assert.equal((await exactBox(page, ".td-gate-row"))?.height, 44);
+    assert.deepEqual(await exactBox(page, ".td-gate input[type=checkbox]"), { width: 18, height: 18 });
+    assert.deepEqual(await exactBox(page, ".td-cap"), { width: 56, height: 32 });
+
+    await phone.close();
+
+    // A desktop: a fine pointer. Targets may be smaller, but no control is under 24.
+    const desktop = await browser!.newContext({ viewport: { width: 1280, height: 800 } });
+    const desk = await desktop.newPage();
+
+    await desk.goto(base);
+    await desk.waitForSelector(".td-task");
+
+    // The checkbox is 18 px by design, and its label row is the target, so the row is what the 24 px rule reads.
+    for (const selector of [...controls, ".td-cap"]) {
+        const size = await targetSize(desk, selector);
+
+        assert.ok(size.width >= 24 && size.height >= 24, `${selector} is ${size.width}x${size.height}, under 24`);
+    }
+
+    // The fine pointer keeps the compact sizes: a 32 px clear link and gate row.
+    assert.equal((await exactBox(desk, ".td-clear-tasks"))?.height, 32);
+    assert.equal((await exactBox(desk, ".td-gate-row"))?.height, 32);
+
+    await desktop.close();
 });

@@ -41,6 +41,10 @@
 }
 
 .td-link {
+    display: inline-flex;
+    align-items: center;
+    /* A fine pointer gets the compact 32 px target; the coarse block at the end lifts it to 44. */
+    min-height: 32px;
     padding: 0;
     border: 0;
     background: none;
@@ -68,7 +72,8 @@
     grid-template-columns: 20px 1fr auto;
     align-items: start;
     gap: 8px;
-    padding: 6px 4px;
+    /* 12 px over and under the 20 px circle: the row is the 44 px touch target. */
+    padding: 12px 4px;
     border-radius: 8px;
 }
 
@@ -77,13 +82,13 @@
 }
 
 /* The connector: a dotted line from under one circle to the top of the next. The left is the circle's center
-   (4px of padding + half of 20px) less half of the 2px line; bottom -6px meets the next row's circle. */
+   (4px of padding + half of 20px) less half of the 2px line; bottom -12px meets the next row's circle. */
 .td-task::before {
     content: "";
     position: absolute;
-    /* The circle ends at 26px (6px of padding + 20px); 2px more keeps the first dot off its border. */
-    top: 28px;
-    bottom: -6px;
+    /* The circle ends at 32px (12px of padding + 20px); 2px more keeps the first dot off its border. */
+    top: 34px;
+    bottom: -12px;
     left: 13px;
     border-left: 2px dotted var(--td-connector);
 }
@@ -101,6 +106,7 @@
 
 /* The marker is the step's circle; it stays a button, since a tap on it toggles the task. */
 .td-check {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -115,6 +121,17 @@
     font-size: 12px;
     line-height: 1;
     cursor: pointer;
+}
+
+/* The circle stays 20 px, but a tap is worth 44: an invisible hit area fills the row's height and starts at
+   its left edge, so it ends at the row's bottom and never covers the next row's circle. */
+.td-check::after {
+    content: "";
+    position: absolute;
+    top: -12px;
+    left: -4px;
+    width: 44px;
+    height: 44px;
 }
 
 /* Done: a green circle with its check. */
@@ -174,6 +191,7 @@
 }
 
 .td-drop {
+    position: relative;
     padding: 0 2px;
     border: 0;
     background: none;
@@ -182,6 +200,16 @@
     font-size: 16px;
     line-height: 1;
     cursor: pointer;
+}
+
+/* The x is a glyph, so its hit area is the target: 44 px, filling the row and reaching its right edge. */
+.td-drop::after {
+    content: "";
+    position: absolute;
+    top: -12px;
+    right: -4px;
+    width: 44px;
+    height: 44px;
 }
 
 .td-drop:hover {
@@ -231,10 +259,17 @@
     margin: 0;
 }
 
+.td-gate input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+}
+
 .td-gate-row {
     display: flex;
     align-items: center;
     gap: 6px;
+    /* 32 px on a fine pointer, 44 on a touch screen (the coarse block at the end). */
+    min-height: 32px;
 }
 
 /* A label stays on one line: at a narrow width "Persist" broke in two, and the rows wrap as a whole instead. */
@@ -242,18 +277,19 @@
     white-space: nowrap;
 }
 
-/* The cap reads as a small number, not a text box: 2 digits wide, one text line tall, right-aligned. */
+/* The cap reads as a small number, not a text box: 56 px holds 2 digits with padding, one field tall,
+   right-aligned. */
 .td-cap {
     box-sizing: border-box;
-    width: 4ch;
-    height: 18px;
-    padding: 0 3px;
+    width: 56px;
+    height: 32px;
+    padding: 0 6px;
     border: 1px solid var(--line);
     border-radius: 6px;
     background: var(--card);
     color: var(--text);
     font: inherit;
-    line-height: 16px;
+    line-height: 30px;
     text-align: right;
     /* The spinner would take the room of the 2 digits. */
     appearance: textfield;
@@ -294,6 +330,12 @@
 
 .td-add .button {
     flex: none;
+}
+
+/* The field and its button are the panel's main action, so they keep a 44 px height on every pointer. */
+.td-add input,
+.td-add .button {
+    min-height: 44px;
 }
 
 /* The list's clear actions on 1 quiet row under the Add field: no box, so they read as actions, not a card. */
@@ -537,8 +579,14 @@
 
 .td-gear {
     flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* The 16 px icon sits in a 44 px target. */
+    width: 44px;
+    height: 44px;
     margin-left: auto;
-    padding: 4px;
+    padding: 0;
     border: 0;
     border-radius: 6px;
     background: none;
@@ -611,4 +659,17 @@
 
 .td-setting input[type="number"] {
     width: 72px;
+}
+
+/* On a touch screen every small control gets the 44 px target; a fine pointer keeps the compact sizes. */
+@media (pointer: coarse) {
+    .td-link,
+    .td-gate-row {
+        min-height: 44px;
+    }
+
+    /* "Add" is a short word: the width needs the same 44 px floor as the height. */
+    .td-add .button {
+        min-width: 44px;
+    }
 }
