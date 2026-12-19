@@ -674,4 +674,25 @@ group("the routes", () => {
 
         assert.deepEqual(sent, []);
     });
+
+    it("keeps a new version's busy state when the old version's cleanup runs after it", async () => {
+        // A reload: the same module instance, set up twice, since the app caches it by its URL. The new version
+        // starts before the old version's cleanup runs (cleanups.md).
+        const first = fakeWeb();
+        const second = fakeWeb();
+
+        first.fire("run.started", { conversationId: 7, session: 7 });
+        second.fire("run.started", { conversationId: 7, session: 7 });
+        first.disposers.forEach((run) => run());
+
+        // The old cleanup took away only its own record of the run: the new version's run still reads busy.
+        assert.equal(
+            ((await second.routes.get("GET tasks/:conversation")!(second.request(7))) as { busy: boolean }).busy,
+            true,
+        );
+
+        // And its end is still news: the count reaches 0 and the tab is told.
+        second.fire("run.ended", { conversationId: 7, session: 7, outcome: "done" });
+        assert.deepEqual(second.sent.at(-1), { name: "todos-busy", data: { conversation: 7, busy: false } });
+    });
 });

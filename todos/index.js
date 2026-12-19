@@ -18,7 +18,7 @@ const TICK = "M5 12.5l4.5 4.5L19 7";
 const STALE_NOTICE = "Pi changed this list - showing its current state";
 
 export default function setup(pocket) {
-    const { html, useEffect, useState, Loader } = pocket;
+    const { html, useEffect, useState, Spinner } = pocket;
 
     pocket.style("style.css");
 
@@ -38,6 +38,11 @@ export default function setup(pocket) {
     /** What the panel's drawing listens to. */
     const listeners = new Set();
     const gateListeners = new Set();
+    /**
+     * Counts the busy changes from events. A read carries the busy state of when it was sent, so a read sent before
+     * an event must not bring its older state back when it lands after it.
+     */
+    let busyEpoch = 0;
     let panel = null;
     let item = null;
 
@@ -87,6 +92,8 @@ export default function setup(pocket) {
 
             rev = shown.rev;
             items = shown.items;
+            // The answer is older than the list on screen, so its busy state is older too: keep the shown one.
+            busy = undefined;
         }
 
         // A write or a stale answer keeps the busy state of its own conversation; a new one starts idle.
@@ -279,7 +286,7 @@ export default function setup(pocket) {
         };
 
         if (state.conversation !== pocket.conversationId()) {
-            return html`<div class="td-panel"><${Loader} /></div>`;
+            return html`<div class="td-panel"><${Spinner} /></div>`;
         }
 
         const done = state.items.filter((task) => task.status === "done").length;
@@ -342,8 +349,11 @@ export default function setup(pocket) {
                                       >
                                           ${task.status === "done" ? "✓" : null}
                                           ${
+                                              // Spinner, not Loader: Loader is a div with a label, and a div inside
+                                              // the button is invalid. Spinner is the marker itself; its label
+                                              // stays for a screen reader.
                                               task.status === "active" && busy
-                                                  ? html`<${Loader} label="Running" />`
+                                                  ? html`<${Spinner} label="Running" />`
                                                   : null
                                           }
                                       </button>
@@ -483,12 +493,22 @@ export default function setup(pocket) {
             return;
         }
 
+        // The busy state at the moment this read is sent: an event after it is newer than the read's answer.
+        const epoch = busyEpoch;
+
         pocket.api(`tasks/${conversation}`).then(
             (answer) => {
                 // The person may have opened another session while it loaded.
                 if (pocket.conversationId() === conversation) {
                     // Busy comes with the read, so a tab opened mid-run shows the spinner before any event arrives.
-                    publish(conversation, answer.items, answer.rev, null, answer.busy === true);
+                    // An event that arrived while this read went is newer than its busy state, so drop that only.
+                    publish(
+                        conversation,
+                        answer.items,
+                        answer.rev,
+                        null,
+                        epoch === busyEpoch ? answer.busy === true : undefined,
+                    );
                 }
             },
             (failure) => publish(conversation, [], 0, failure.message),
@@ -510,11 +530,15 @@ export default function setup(pocket) {
             return;
         }
 
+        busyEpoch += 1;
         shown = { ...shown, busy: busy === true };
 
         for (const listener of listeners) {
             listener(shown);
         }
+
+        // No draw(): busy changes only the panel's marker, which the listeners redraw. The status line and the
+        // badge read the list, not the run, so they stay as they are.
     });
 
     // A change from Pi's tool, another tab, or the sweep: take its revision too, so the next write is not refused.

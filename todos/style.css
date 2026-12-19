@@ -77,6 +77,7 @@
 .td-task::before {
     content: "";
     position: absolute;
+    /* The circle ends at 26px (6px of padding + 20px); 2px more keeps the first dot off its border. */
     top: 28px;
     bottom: -6px;
     left: 13px;
@@ -117,16 +118,9 @@
     border-color: var(--accent);
 }
 
-/* Active and running: the app's spinner, with no circle around it. */
+/* Active and running: the app's Spinner takes the circle's place, so no border is left around it. */
 .td-check-busy {
     border: 0;
-}
-
-/* The app's Loader is a spinner and a label for a whole page: in a 20px circle only the spinner fits, and the
-   label stays in the DOM, at no size, for a screen reader. */
-.td-check-busy .loader {
-    display: flex;
-    font-size: 0;
 }
 
 .td-text {

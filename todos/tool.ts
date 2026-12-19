@@ -74,10 +74,12 @@ export function todoWrite(web: Web) {
 const BUSY_EVENT = "todos-busy";
 
 /**
- * The conversations that run now, under the session each belongs to: a subagent's run is its session's work, so
- * the panel's spinner follows the session, not only its own run. One map for 1 extension load.
+ * The runs that go now, by session: each conversation with the number of module versions that recorded it. A
+ * subagent's run is its session's work, so the panel's spinner follows the session, not only its own run. The count
+ * is what makes a reload safe: a new version starts before the old one's cleanup runs (cleanups.md), so the old
+ * cleanup must take away only its own record, never the record the new version just added.
  */
-const running = new Map<number, Set<number>>();
+const running = new Map<number, Map<number, number>>();
 
 /** Whether a session runs now. No recorded run means idle, which is all an older app can say. */
 function isRunning(session: number): boolean {
@@ -89,45 +91,93 @@ function isRunning(session: number): boolean {
  * some apps: without it no run is recorded, and the panel shows a still ring, since a spinner that never turns lies.
  */
 export function trackRunning(host: Host, web: Web) {
-    // One load tracks at a time: a new version starts from no run, so no run of an old one marks a session busy.
-    running.clear();
+    // This version's own records, so its cleanup removes exactly what it added and leaves a later version's alone.
+    const mine = new Map<number, Map<number, number>>();
+
+    /** Add 1 record of a run. It answers whether the session was idle before it, so only then is a start news. */
+    const add = (session: number, conversation: number): boolean => {
+        const runs = running.get(session) ?? new Map<number, number>();
+        const wasIdle = runs.size === 0;
+        runs.set(conversation, (runs.get(conversation) ?? 0) + 1);
+        running.set(session, runs);
+
+        const own = mine.get(session) ?? new Map<number, number>();
+        own.set(conversation, (own.get(conversation) ?? 0) + 1);
+        mine.set(session, own);
+
+        return wasIdle;
+    };
+
+    /** Remove 1 record of a run. It answers whether the session is idle after it, so only then is an end news. */
+    const remove = (session: number, conversation: number): boolean => {
+        const runs = running.get(session);
+
+        if (runs === undefined) {
+            return false;
+        }
+
+        const left = (runs.get(conversation) ?? 0) - 1;
+
+        if (left > 0) {
+            runs.set(conversation, left);
+        } else {
+            runs.delete(conversation);
+        }
+
+        const own = mine.get(session);
+        const ownLeft = (own?.get(conversation) ?? 0) - 1;
+
+        if (own !== undefined) {
+            if (ownLeft > 0) {
+                own.set(conversation, ownLeft);
+            } else {
+                own.delete(conversation);
+            }
+
+            if (own.size === 0) {
+                mine.delete(session);
+            }
+        }
+
+        if (runs.size === 0) {
+            running.delete(session);
+
+            return true;
+        }
+
+        return false;
+    };
 
     if (typeof host.on !== "function") {
         return;
     }
 
     const started = host.on("run.started", ({ conversationId, session }) => {
-        const runs = running.get(session) ?? new Set<number>();
         // Only the first run of a session is news: a second one, a subagent's, keeps the spinner as it is.
-        const wasRunning = runs.size > 0;
-        runs.add(conversationId);
-        running.set(session, runs);
-
-        if (!wasRunning) {
+        if (add(session, conversationId)) {
             web.send(BUSY_EVENT, { conversation: session, busy: true });
         }
     });
 
     const ended = host.on("run.ended", ({ conversationId, session }) => {
-        const runs = running.get(session);
-
-        if (runs === undefined) {
-            return;
-        }
-
-        runs.delete(conversationId);
-
-        if (runs.size === 0) {
-            running.delete(session);
+        if (remove(session, conversationId)) {
             web.send(BUSY_EVENT, { conversation: session, busy: false });
         }
     });
 
-    // A new version of the module starts empty: no run of the old one is still its own to report.
     web.onDispose(() => {
         started();
         ended();
-        running.clear();
+
+        // A copy: remove() changes `mine` as it goes. No event is sent here: the panel reloads and reads the list,
+        // which carries the busy state, so a late false could not overwrite the new version's true.
+        for (const [session, runs] of [...mine]) {
+            for (const [conversation, count] of [...runs]) {
+                for (let index = 0; index < count; index += 1) {
+                    remove(session, conversation);
+                }
+            }
+        }
     });
 }
 

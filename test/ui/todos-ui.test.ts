@@ -34,6 +34,44 @@ const PAGE = `<!doctype html>
                 --err: #cc3333;
                 --accent: #3366cc;
             }
+            /* The app's inline spinner, as pi-pocket's web/style.css draws it: this page has no app styles, and a
+               screenshot of the running marker must show the spinner the app puts there. */
+            .spinner {
+                position: relative;
+                display: inline-block;
+                flex: none;
+                width: 0.85em;
+                height: 0.85em;
+                min-width: 11px;
+                min-height: 11px;
+                background:
+                    linear-gradient(var(--line), var(--line)) 0 0 / calc(50% - 1px) calc(50% - 1px) no-repeat,
+                    linear-gradient(var(--line), var(--line)) 100% 0 / calc(50% - 1px) calc(50% - 1px) no-repeat,
+                    linear-gradient(var(--line), var(--line)) 0 100% / calc(50% - 1px) calc(50% - 1px) no-repeat,
+                    linear-gradient(var(--line), var(--line)) 100% 100% / calc(50% - 1px) calc(50% - 1px)
+                        no-repeat;
+            }
+            .spinner::before {
+                content: "";
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: calc(50% - 1px);
+                height: calc(50% - 1px);
+                background: var(--accent);
+                animation: quadrant 0.8s steps(1, end) infinite;
+            }
+            @keyframes quadrant {
+                25% {
+                    transform: translateX(calc(100% + 2px));
+                }
+                50% {
+                    transform: translate(calc(100% + 2px), calc(100% + 2px));
+                }
+                75% {
+                    transform: translateY(calc(100% + 2px));
+                }
+            }
         </style>
         <script type="importmap">
             {
@@ -103,6 +141,9 @@ const PAGE = `<!doctype html>
                 items: stored.items.map((task) => ({ ...task })),
                 rev: stored.rev,
             });
+            // A read the test holds open, so a busy event can arrive while it is in flight: hold sets the flag,
+            // and the read that follows answers only when the test releases it.
+            let holdRead = false;
 
             // The settings route: the defaults, since this test never changes them.
             const settings = { gate: true, overview: true, cap: 5, uncapped: false };
@@ -143,7 +184,20 @@ const PAGE = `<!doctype html>
                 lists.set(id, stored);
 
                 if (body === undefined) {
-                    return { ...copy(stored), busy };
+                    const answer = { ...copy(stored), busy };
+
+                    if (holdRead) {
+                        holdRead = false;
+
+                        return new Promise((resolve) => {
+                            window.__releaseRead = () => {
+                                window.__released = true;
+                                resolve(answer);
+                            };
+                        });
+                    }
+
+                    return answer;
                 }
 
                 writes.push({ conversation: id, items: body.items, rev: body.rev });
@@ -202,6 +256,9 @@ const PAGE = `<!doctype html>
                         h("span", { class: "spinner", "aria-label": label }),
                         h("span", null, label + "..."),
                     ),
+                // The app's own spinner, which the panel uses in the marker: a span, as the app draws it.
+                Spinner: ({ label = "Working" } = {}) =>
+                    h("span", { class: "spinner", role: "img", "aria-label": label }),
                 style: (path) => {
                     styles.push(path);
                 },
@@ -252,6 +309,10 @@ const PAGE = `<!doctype html>
             window.__fire = (name, data) => (handlers.get(name) ?? []).forEach((run) => run(data));
             window.__setBusy = (value) => {
                 busy = value;
+            };
+            // Holds the next list read, and releases it: the answer carries the busy state of when it was sent.
+            window.__holdRead = () => {
+                holdRead = true;
             };
             // Opens the shown session again, so the panel takes a new read of the list and its busy state.
             window.__reopen = () => conversationListeners.forEach((run) => run(conversation));
@@ -702,12 +763,19 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
     await page.goto(base);
     await page.waitForSelector(".td-task");
 
+    const shot = async (name: string) => {
+        if (shots) {
+            await page.screenshot({ path: join(shots, name + ".png") });
+        }
+    };
+
     // The 3 markers: pending is a plain circle, done a check circle, and active a ring while idle.
     assert.equal(await page.locator(".td-task:nth-child(1) .td-check-pending").count(), 1);
     assert.equal(await page.locator(".td-task:nth-child(2) .td-check-done").count(), 1);
     assert.equal((await page.locator(".td-task:nth-child(2) .td-check-done").textContent())?.trim(), "✓");
     assert.equal(await page.locator(".td-task:nth-child(3) .td-check-ring").count(), 1);
     assert.equal(await page.locator(".td-check-busy").count(), 0);
+    await shot("8-timeline-idle");
     // Done is the green circle.
     assert.equal(
         await page.evaluate(() => getComputedStyle(document.querySelector(".td-check-done")!).backgroundColor),
@@ -730,6 +798,7 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
     await page.waitForSelector(".td-check-busy .spinner", { state: "attached" });
     assert.equal(await page.locator(".td-check-ring").count(), 0);
     assert.equal(await page.locator(".td-panel.td-busy").count(), 1);
+    await shot("9-timeline-busy");
 
     // It stops: the still ring comes back.
     await page.evaluate(() => (window as any).__fire("todos-busy", { conversation: 7, busy: false }));
@@ -742,6 +811,23 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
         (window as any).__reopen();
     });
     await page.waitForSelector(".td-check-busy .spinner", { state: "attached" });
+
+    // The marker holds valid button content: the app's Spinner is a span, not Loader's div.
+    assert.equal(await page.locator(".td-check-busy div").count(), 0);
+
+    // A read sent while idle, held open until after the run starts, must not put the spinner back to idle when
+    // it lands: its busy state is older than the event.
+    await page.evaluate(() => {
+        (window as any).__setBusy(false);
+        (window as any).__holdRead();
+        (window as any).__reopen();
+    });
+    await page.waitForFunction(() => typeof (window as any).__releaseRead === "function");
+    await page.evaluate(() => (window as any).__fire("todos-busy", { conversation: 7, busy: true }));
+    await page.evaluate(() => (window as any).__releaseRead());
+    await page.waitForFunction(() => (window as any).__released === true);
+    assert.equal(await page.locator(".td-check-busy .spinner").count(), 1);
+    await shot("10-timeline-held-read");
 
     assert.deepEqual(failures, []);
 
