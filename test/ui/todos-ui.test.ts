@@ -33,9 +33,10 @@ const PAGE = `<!doctype html>
                 --warn: #bb8800;
                 --err: #cc3333;
                 --accent: #3366cc;
+                --spark: #ad8ee6;
             }
-            /* The app's inline spinner, as pi-pocket's web/style.css draws it: this page has no app styles, and a
-               screenshot of the running marker must show the spinner the app puts there. */
+            /* The app's inline spinner, as pi-pocket's web/style.css draws it at default motion: this page has no
+               app styles, and a screenshot of the running marker must show the spinner the app puts there. */
             .spinner {
                 position: relative;
                 display: inline-block;
@@ -44,6 +45,7 @@ const PAGE = `<!doctype html>
                 height: 0.85em;
                 min-width: 11px;
                 min-height: 11px;
+                vertical-align: -0.1em;
                 background:
                     linear-gradient(var(--line), var(--line)) 0 0 / calc(50% - 1px) calc(50% - 1px) no-repeat,
                     linear-gradient(var(--line), var(--line)) 100% 0 / calc(50% - 1px) calc(50% - 1px) no-repeat,
@@ -62,14 +64,21 @@ const PAGE = `<!doctype html>
                 animation: quadrant 0.8s steps(1, end) infinite;
             }
             @keyframes quadrant {
+                0% {
+                    transform: translate(0, calc(100% + 2px));
+                    background: var(--accent);
+                }
                 25% {
-                    transform: translateX(calc(100% + 2px));
+                    transform: translate(0, 0);
+                    background: color-mix(in oklab, var(--accent) 67%, var(--spark));
                 }
                 50% {
-                    transform: translate(calc(100% + 2px), calc(100% + 2px));
+                    transform: translate(calc(100% + 2px), 0);
+                    background: color-mix(in oklab, var(--accent) 33%, var(--spark));
                 }
                 75% {
-                    transform: translateY(calc(100% + 2px));
+                    transform: translate(calc(100% + 2px), calc(100% + 2px));
+                    background: var(--spark);
                 }
             }
         </style>
