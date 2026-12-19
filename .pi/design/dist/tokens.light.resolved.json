@@ -190,6 +190,85 @@
         "$value": "#8c8c94",
         "$description": "Pending task circle border; 3.0:1 or more on panel and card grounds in light"
       }
+    },
+    "palette": {
+      "neutral": {
+        "0": {
+          "$type": "color",
+          "$value": "#ffffff",
+          "$description": "The page ground; also the ink that reads on an accent or success fill"
+        },
+        "50": {
+          "$type": "color",
+          "$value": "#f4f4f4",
+          "$description": "A raised surface over the ground"
+        },
+        "200": {
+          "$type": "color",
+          "$value": "#dddddd",
+          "$description": "The quiet line: borders, tracks, dividers"
+        },
+        "300": {
+          "$type": "color",
+          "$value": "#bbbbbb",
+          "$description": "A line that must hold on a busy ground"
+        },
+        "500": {
+          "$type": "color",
+          "$value": "#8c8c94",
+          "$description": "The pending circle's ring: 3:1 on the panel in both modes"
+        },
+        "600": {
+          "$type": "color",
+          "$value": "#666666",
+          "$description": "Quiet text and quiet controls"
+        },
+        "900": {
+          "$type": "color",
+          "$value": "#222222",
+          "$description": "Primary text"
+        }
+      },
+      "blue": {
+        "$type": "color",
+        "$value": "#3366cc",
+        "$description": "The accent: what is current or open"
+      },
+      "blue-soft": {
+        "$type": "color",
+        "$value": "#3366cc24",
+        "$description": "The accent at 14%, behind an open tool"
+      },
+      "green": {
+        "$type": "color",
+        "$value": "#1e7c6c",
+        "$description": "Success: a done task and the progress fill"
+      },
+      "amber": {
+        "$type": "color",
+        "$value": "#8a5f00",
+        "$description": "Warning: the uncapped flag"
+      },
+      "red": {
+        "$type": "color",
+        "$value": "#cc3333",
+        "$description": "Danger: an error or a refused write"
+      },
+      "violet": {
+        "$type": "color",
+        "$value": "#ad8ee6",
+        "$description": "The spinner's second colour"
+      },
+      "connector": {
+        "$type": "color",
+        "$value": "#dddddd",
+        "$description": "The dotted path between task rows; it has its own slot because it lifts in dark while the line sinks"
+      },
+      "scrim": {
+        "$type": "color",
+        "$value": "#2222228c",
+        "$description": "The dim behind a sheet, 55%"
+      }
     }
   }
 }
