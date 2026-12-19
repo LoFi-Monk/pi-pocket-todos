@@ -52,8 +52,8 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 ## Clearing a list
 
-- **R38.** The panel's `Clear done` and `Clear unfinished` actions sit on one row under the Add field: `Clear done` shows only while a task is done, and `Clear unfinished` keeps the done tasks and shows only while a task is pending or active. `settled`. Check: `todos-ui.test.ts`.
-- **R39.** `Clear unfinished` writes on the second tap: the first tap changes its label to `Sure? Tap again` and writes nothing, and a changed list puts the label back. `settled`. Check: `todos-ui.test.ts`.
+- **R38.** The panel's `Clear done` action sits in the header beside the count and shows only while a task is done, and one row under the Add field holds `Clear unfinished`, which shows only while a task is pending or active, and `Clear tasks`, which shows while the list has any task. `settled`. Check: `todos-ui.test.ts`.
+- **R39.** `Clear unfinished` and `Clear tasks` write on the second tap: the first tap changes the label to `Sure? Tap again` and writes nothing, a changed list puts the label back, `Clear unfinished` keeps the done tasks, and `Clear tasks` empties the list. `settled`. Check: `todos-ui.test.ts`.
 - **R41.** The task lists say done and unfinished, never completed or incomplete. `settled`. Check: `todos-ui.test.ts`, `overview-ui.test.ts`.
 
 ## Settings

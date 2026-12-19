@@ -341,9 +341,9 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it"]);
     await shot("4-deleted");
 
-    // Clear done takes away the 2 done tasks, and its button goes with them. It sits on its own row under the
-    // Add field, not in the header.
-    assert.equal(await page.locator(".td-head .td-link").count(), 0);
+    // Clear done sits in the header, beside the count and the gear, and takes away the 2 done tasks in 1 tap.
+    assert.equal(await page.locator(".td-head .td-clear-done").count(), 1);
+    // The row under the Add field holds the other clear actions.
     assert.equal(
         await page.evaluate(() => {
             const add = document.querySelector(".td-add");
@@ -357,8 +357,9 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     await page.waitForFunction(() => (window as any).__status?.text === "0/1");
     assert.deepEqual(await texts(), ["ship it"]);
     assert.equal(await page.locator(".td-clear-done").count(), 0);
-    // The one task left is active, so Clear unfinished is the action that stays.
+    // The one task left is active, so Clear unfinished and Clear tasks are the actions that stay.
     assert.equal(await page.locator(".td-clear-unfinished").count(), 1);
+    assert.equal(await page.locator(".td-clear-tasks").count(), 1);
     await shot("5-cleared");
 
     // Each write carried the revision it read, so the routes took all 4 in a row.
@@ -437,6 +438,59 @@ it("asks twice before clearing unfinished tasks, and shows the notice on a refus
     assert.deepEqual(await texts(), ["and one done"]);
     // No unfinished task is left, so the action goes.
     assert.equal(await page.locator(".td-clear-unfinished").count(), 0);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("asks twice before clearing every task, and the two confirms stay apart", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    const writes = () => page.evaluate(() => (window as any).__writes.length);
+    const label = async (selector: string) => (await page.textContent(selector))?.trim();
+    const texts = () => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
+
+    // The first tap only arms Clear tasks: the label asks again, nothing is written, and the other confirm is not
+    // armed by it.
+    assert.equal(await label(".td-clear-tasks"), "Clear tasks");
+    await page.click(".td-clear-tasks");
+    assert.equal(await label(".td-clear-tasks"), "Sure? Tap again");
+    assert.equal(await label(".td-clear-unfinished"), "Clear unfinished");
+    assert.equal(await writes(), 0);
+
+    // Another tab writes in between: the second tap is stale, so the notice shows, the live list replaces this
+    // one, and the label is back.
+    await page.evaluate(() => (window as any).__otherTab());
+    await page.click(".td-clear-tasks");
+    await page.waitForSelector(".td-notice");
+    assert.match((await page.textContent(".td-notice")) ?? "", /Pi changed this list - showing its current state/);
+    assert.equal(await label(".td-clear-tasks"), "Clear tasks");
+    assert.deepEqual(await texts(), ["written elsewhere", "and one done"]);
+
+    // A new list from a normal write also puts the label back: arm it, then tick a task.
+    await page.click(".td-clear-tasks");
+    assert.equal(await label(".td-clear-tasks"), "Sure? Tap again");
+    await page.click(".td-task:nth-child(1) .td-check");
+    await page.waitForFunction(() => (window as any).__status?.text === "2/2");
+    assert.equal(await label(".td-clear-tasks"), "Clear tasks");
+
+    // The second tap on the live list writes the empty list: every task goes, done and unfinished alike, and the
+    // clear actions go with them.
+    await page.click(".td-clear-tasks");
+    assert.equal(await label(".td-clear-tasks"), "Sure? Tap again");
+    await page.click(".td-clear-tasks");
+    await page.waitForFunction(() => (window as any).__list().items.length === 0);
+    assert.deepEqual(await texts(), []);
+    assert.equal(await page.locator(".td-clear").count(), 0);
+    assert.equal(await page.locator(".td-clear-done").count(), 0);
+    // An empty list has nothing to count, so the status line goes too.
+    assert.equal(await page.evaluate(() => (window as any).__status ?? null), null);
 
     assert.deepEqual(failures, []);
 

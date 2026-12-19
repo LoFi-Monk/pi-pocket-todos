@@ -118,8 +118,9 @@ export default function setup(pocket) {
         const [gateState, setGateState] = useState(gate);
         const [settingsState, setSettingsState] = useState(settings.current());
         const [draft, setDraft] = useState("");
-        // The revision the Clear unfinished confirm is armed at: a new list changes it, so the label returns.
-        const [sureRev, setSureRev] = useState(null);
+        // The clear action a first tap armed, and the revision it saw: a new list changes it, so the label returns.
+        // The kind keeps one confirm from arming the other.
+        const [sure, setSure] = useState(null);
 
         useEffect(() => {
             setState(shown);
@@ -203,15 +204,33 @@ export default function setup(pocket) {
          * after a write, a refusal, or another tab's change.
          */
         const clearUnfinished = () => {
-            if (sureRev !== shown.rev) {
-                setSureRev(shown.rev);
+            if (sure?.kind !== "unfinished" || sure.rev !== shown.rev) {
+                setSure({ kind: "unfinished", rev: shown.rev });
 
                 return;
             }
 
-            setSureRev(null);
+            setSure(null);
             write(shown.items.filter((task) => task.status === "done"));
         };
+
+        /**
+         * Clear tasks asks twice as Clear unfinished does: the second tap writes the empty list, so every task
+         * goes, done and unfinished alike. Its own kind and revision keep the 2 confirms apart.
+         */
+        const clearTasks = () => {
+            if (sure?.kind !== "tasks" || sure.rev !== shown.rev) {
+                setSure({ kind: "tasks", rev: shown.rev });
+
+                return;
+            }
+
+            setSure(null);
+            write([]);
+        };
+
+        /** Whether the confirm of 1 clear action is armed for the list on screen. */
+        const armed = (kind) => sure?.kind === kind && sure.rev === state.rev;
 
         /**
          * Send 1 change of the gate: the server's current settings and this change. The panel shows the server's
@@ -249,6 +268,17 @@ export default function setup(pocket) {
             <div class="td-head">
                 <span class="td-count">${done}/${state.items.length}</span>
                 <span class="td-bar"><span class="td-fill" style=${`width:${percent}%`}></span></span>
+                ${
+                    // Back in the header, where the owner looks for it: 1 tap clears the done tasks.
+                    done === 0
+                        ? null
+                        : html`<button
+                              class="td-link td-clear-done"
+                              onClick=${() => write(shown.items.filter((task) => task.status !== "done"))}
+                          >
+                              Clear done
+                          </button>`
+                }
                 <button
                     class="td-gear"
                     type="button"
@@ -308,28 +338,21 @@ export default function setup(pocket) {
                 <button class="button" type="submit">Add</button>
             </form>
             ${
-                // The list's 2 clear actions, under the field that adds to it: each one shows only while it would
-                // change the list, so an empty action is never there to tap.
-                done === 0 && unfinished === 0
+                // The list's other 2 clear actions, under the field that adds to it: each one shows only while it
+                // would change the list, so an empty action is never there to tap.
+                state.items.length === 0
                     ? null
                     : html`<div class="td-clear">
-                          ${
-                              done === 0
-                                  ? null
-                                  : html`<button
-                                        class="td-link td-clear-done"
-                                        onClick=${() => write(shown.items.filter((task) => task.status !== "done"))}
-                                    >
-                                        Clear done
-                                    </button>`
-                          }
                           ${
                               unfinished === 0
                                   ? null
                                   : html`<button class="td-link td-clear-unfinished" onClick=${clearUnfinished}>
-                                        ${sureRev === state.rev ? "Sure? Tap again" : "Clear unfinished"}
+                                        ${armed("unfinished") ? "Sure? Tap again" : "Clear unfinished"}
                                     </button>`
                           }
+                          <button class="td-link td-clear-tasks" onClick=${clearTasks}>
+                              ${armed("tasks") ? "Sure? Tap again" : "Clear tasks"}
+                          </button>
                       </div>`
             }
             ${
