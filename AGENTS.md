@@ -34,6 +34,8 @@ A path is relative to this file's folder, or starts at `~`, the owner's home fol
 - Pi Pocket install: `~/AppData/Roaming/npm/node_modules/pi-pocket`; its extension docs are under `docs/extensions/`.
 - Drop-in folder: `~/.pi-pocket/extensions`; its `node_modules/@earendil-works` holds `pi-durable` and `pi-ai`.
 - Node 24.13.0. Use `python`, never `python3`.
+- `.pi/design/` holds the design system: `tokens.json`, `tokens.dark.json`, 35 tokens in all, `guidelines.md` (voice, layout, colour, type, motion, do and don't), 15 specimens in `components/`, and the compiled `dist/` CSS. Read `guidelines.md` before changing the look of a Tasks screen; check with the `design_system` tool, action `validate`.
+- The Design canvas (group `todos`) holds the screen references: `todos-panel`, `todos-overview`, `todos-settings`, `todos-states`, `todos-panel-footer`, `todos-chrome`. Preview the latest version of one with `design_preview`; the artifacts are references, the code is in `todos/`.
 
 ## Install
 
