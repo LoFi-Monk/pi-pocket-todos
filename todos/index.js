@@ -357,8 +357,10 @@ export default function setup(pocket) {
                                                   : null
                                           }
                                       </button>
-                                      <span class="td-text">${task.text}</span>
-                                      ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
+                                      <span class="td-main">
+                                          <span class="td-text">${task.text}</span>
+                                          ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
+                                      </span>
                                       <button
                                           class="td-drop"
                                           aria-label=${`Delete: ${task.text}`}

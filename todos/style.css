@@ -61,7 +61,7 @@
 .td-task {
     position: relative;
     display: grid;
-    grid-template-columns: 20px 1fr auto auto;
+    grid-template-columns: 20px 1fr auto;
     align-items: start;
     gap: 8px;
     padding: 6px 4px;
@@ -81,7 +81,7 @@
     top: 28px;
     bottom: -6px;
     left: 13px;
-    border-left: 2px dotted var(--line-strong);
+    border-left: 2px dotted var(--line);
 }
 
 /* The last step ends the path: no line runs past it. */
@@ -123,6 +123,15 @@
     border: 0;
 }
 
+/* The text and its "now" badge: 1 flow, so the badge stays on the stop's own line, not at the row's far end. */
+.td-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
 .td-text {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -141,11 +150,17 @@
     font-weight: 600;
 }
 
+/* A badge, not a word: the accent fill reads as the stop's state, and --bg keeps it legible on every theme. */
 .td-now {
-    color: var(--accent);
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--bg);
     font-size: 11px;
+    line-height: 1.5;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+    white-space: nowrap;
 }
 
 .td-drop {

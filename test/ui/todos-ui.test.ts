@@ -791,10 +791,14 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
         "rgb(34, 136, 119)",
     );
 
-    // The connector runs between steps as a dotted line, and stops at the last one.
+    // The connector runs between steps as a dotted line on the app's --line, and stops at the last one.
     assert.equal(
         await page.evaluate(() => getComputedStyle(document.querySelector(".td-task")!, "::before").borderLeftStyle),
         "dotted",
+    );
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-task")!, "::before").borderLeftColor),
+        "rgb(221, 221, 221)",
     );
     assert.equal(
         await page.evaluate(() => getComputedStyle(document.querySelector(".td-task:last-child")!, "::before").content),
@@ -807,6 +811,14 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
     await page.waitForSelector(".td-check-busy .spinner", { state: "attached" });
     assert.equal(await page.locator(".td-check-ring").count(), 0);
     assert.equal(await page.locator(".td-panel.td-busy").count(), 1);
+
+    // The "now" badge is on the active stop, right after its text, and only there; it is a filled pill.
+    assert.equal(await page.locator(".td-task:nth-child(3) .td-main .td-text + .td-now").count(), 1);
+    assert.equal(await page.locator(".td-now").count(), 1);
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-now")!).backgroundColor),
+        "rgb(51, 102, 204)",
+    );
     await shot("9-timeline-busy");
 
     // It stops: the still ring comes back.
