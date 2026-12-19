@@ -28,8 +28,8 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 ## The gate
 
 - **R9.** A continuation after the final answer has a cap, so the agent cannot loop: 5 by default, the session's whole number from 1 to 50, or uncapped only when the person sets it, with a warning that stays while it is. `settled`. Check: `gate.test.ts`, `todos-ui.test.ts`. See ADR 0003.
-- **R14.** The gate's settings live in their own document, kind `x.todos.gate` (`on`, `cap`, `uncapped`), conversation-scoped with `fork: "initial"`: the list and its shape never hold them, and a fork starts with the gate off. `settled`. Check: `gate.test.ts`. See ADR 0003, ADR 0004.
-- **R15.** The gate is off by default, and the panel reads and writes it with `GET` and `POST tasks/:conversation/gate`, which stay as they are and check that the session is one the person can see. `settled`. Check: `gate.test.ts`.
+- **R14.** The gate's settings live in their own document, kind `x.todos.gate` (`on`, `cap`, `uncapped`, each stored only when the person set it), conversation-scoped with `fork: "initial"`: the list and its shape never hold them, and a fork starts with the gate off. `settled`. Check: `gate.test.ts`. See ADR 0003, ADR 0004, ADR 0006.
+- **R15.** The gate is off by default, and the panel reads and writes it with `GET` and `POST tasks/:conversation/gate`, which check that the session is one the person can see: the POST takes any of `on`, `cap`, and `uncapped`, refuses a bad value with 400, stores only the fields it gives (an empty body writes nothing), and answers the effective gate. `settled`. Check: `gate.test.ts`.
 - **R16.** After an answer, the hook continues the run only when the gate is on, tasks remain (pending or active), the host holds the session back for no reason, the run is not aborted, and the cap is not reached. `settled`. Check: `gate.test.ts`. See ADR 0003.
 - **R17.** A hook call that a restart replays does not continue twice: the gate document keeps the loop's count and its last 4 continued answers across answers and generation tasks, and the continuation and that write are one commit. `settled`. Check: `gate.test.ts`.
 - **R18.** A tool result that plan mode blocked turns the gate off, as Stop loop does. `settled`. Check: `gate.test.ts`.
@@ -73,7 +73,8 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R30.** A save sends the `todos-settings` event with the session and the new settings, so every open tab redraws. `settled`. Check: `settings-ui.test.ts`.
 - **R31.** With the gate feature off, the panel hides the gate controls, the section gives no gate line, and the hook neither arms nor continues; a step that runs anyway clears the gate. `settled`. Check: `gate.test.ts`, `todos.test.ts`, `settings-ui.test.ts`.
 - **R32.** With the overview feature off, the overview's rail button and page are removed. `settled`. Check: `settings-ui.test.ts`.
-- **R33.** A gate that was never set reads the settings' `cap` and `uncapped` as its defaults, and a gate that the person set overrides them. `settled`. Check: `settings.test.ts`, `gate.test.ts`.
+- **R33.** A gate that was never set reads the settings' `cap` and `uncapped` as its defaults, and a gate that the person set overrides them, so a gear change reaches a session that never chose one and not one that did. `settled`. Check: `settings.test.ts`, `gate.test.ts`. See ADR 0006.
+- **R49.** The panel's cap and uncapped controls stay editable while the gate feature is on, Persist and Stop loop send only `{ on }`, uncapped sends only `{ uncapped }`, and the cap sends only `{ cap }` on blur, keeping a valid typed value and falling back to the stored one when it is not. `settled`. Check: `todos-ui.test.ts`. See ADR 0006.
 
 ## Names and access
 

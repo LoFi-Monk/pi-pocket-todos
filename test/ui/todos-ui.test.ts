@@ -551,11 +551,12 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
     const uncapped = page.locator(".td-gate input[type=checkbox]").nth(1);
     const cap = page.locator(".td-cap");
 
-    // Off at first: no Stop loop, no warning, and cap and uncapped are not adjustable.
+    // Off at first: no Stop loop, no warning, and cap and uncapped are still adjustable: a default is set
+    // before it is used (ADR 0006 item 5).
     assert.equal(await toggle.isChecked(), false);
     assert.equal(await cap.inputValue(), "5");
-    assert.equal(await cap.isDisabled(), true);
-    assert.equal(await uncapped.isDisabled(), true);
+    assert.equal(await cap.isDisabled(), false);
+    assert.equal(await uncapped.isDisabled(), false);
     assert.equal(await page.locator(".td-stop").count(), 0);
     assert.equal(await page.locator(".td-warn").count(), 0);
 
@@ -571,43 +572,54 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
     const gateBox = await page.locator(".td-gate-row").first().boundingBox();
     assert.ok(addBox && gateBox && Math.abs(addBox.x - gateBox.x) <= 1, "the gate row lines up with the Add field");
 
-    // Turn it on: the route stores it, Stop loop appears, and uncapped can now be changed.
+    // Turn it on: the route stores it, Stop loop appears, and uncapped can now be changed. Persist sends only
+    // its own switch: the cap and uncapped stay the settings' until the person chooses one.
     await toggle.check();
     await page.waitForSelector(".td-stop");
     assert.equal(await uncapped.isDisabled(), false);
     assert.deepEqual(await page.evaluate(() => (window as any).__gate()), { on: true, cap: 5, uncapped: false });
+    assert.deepEqual(await page.evaluate(() => (window as any).__gateWrites.at(-1)), { conversation: 7, on: true });
 
-    // A new cap, the widest one: the field sends the whole setting with this change, and holds 2 digits.
+    // A new cap, the widest one: clicking away (a blur, not Enter) saves it, and the field keeps it.
     await cap.fill("50");
-    await cap.press("Enter");
+    await page.click(".td-head");
     await page.waitForFunction(() => (window as any).__gate()?.cap === 50);
-    assert.deepEqual(await page.evaluate(() => (window as any).__gateWrites.at(-1)), {
-        conversation: 7,
-        on: true,
-        cap: 50,
-        uncapped: false,
-    });
+    assert.equal(await cap.inputValue(), "50");
+    assert.deepEqual(await page.evaluate(() => (window as any).__gateWrites.at(-1)), { conversation: 7, cap: 50 });
+
+    // A cap the server would refuse falls back to the stored one on blur, and writes nothing.
+    const gateWrites = await page.evaluate(() => (window as any).__gateWrites.length);
+    await cap.fill("0");
+    await page.click(".td-head");
+    await page.waitForFunction(() => (document.querySelector(".td-cap") as HTMLInputElement)?.value === "50");
+    assert.equal(await page.evaluate(() => (window as any).__gateWrites.length), gateWrites);
 
     // A picture of the row with the widest cap, to read the field's width when TODOS_SHOTS is set.
     if (shots) {
         await page.screenshot({ path: join(shots, "7-gate-on.png") });
     }
 
-    // Uncapped: the warning shows, and the cap cannot be set.
+    // Uncapped: the warning shows and sends only its own flag, and the cap stays editable: uncapped wins over
+    // it anyway, and the value is kept for when it is unticked.
     await uncapped.check();
     await page.waitForSelector(".td-warn");
-    assert.equal(await cap.isDisabled(), true);
+    assert.equal(await cap.isDisabled(), false);
     assert.match((await page.textContent(".td-warn")) ?? "", /Uncapped: Pi continues/);
     assert.equal(await page.evaluate(() => (window as any).__gate()?.uncapped), true);
+    assert.deepEqual(await page.evaluate(() => (window as any).__gateWrites.at(-1)), {
+        conversation: 7,
+        uncapped: true,
+    });
 
-    // Stop loop turns the gate off; uncapped is disabled again, and the warning is for the uncapped setting, so it
-    // stays.
+    // Stop loop turns the gate off and sends only the switch; the warning is for the uncapped setting, so it
+    // stays, and the controls stay editable while the gate feature is on.
     await page.click(".td-stop");
     await page.waitForFunction(() => (window as any).__gate()?.on === false);
     assert.equal(await toggle.isChecked(), false);
-    assert.equal(await uncapped.isDisabled(), true);
+    assert.equal(await uncapped.isDisabled(), false);
     assert.equal(await page.locator(".td-stop").count(), 0);
     assert.equal(await page.locator(".td-warn").count(), 1);
+    assert.deepEqual(await page.evaluate(() => (window as any).__gateWrites.at(-1)), { conversation: 7, on: false });
 
     // A narrow width wraps the groups as whole rows: a label never breaks inside itself.
     await page.setViewportSize({ width: 240, height: 640 });

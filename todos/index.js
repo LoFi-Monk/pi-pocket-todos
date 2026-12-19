@@ -31,8 +31,8 @@ export default function setup(pocket) {
      */
     let shown = { conversation: null, items: [], rev: 0, error: null };
     /**
-     * The gate of the session that the tab shows: the same settings the server stores, so a control always sends
-     * the whole setting, never a guess of the other fields.
+     * The gate of the session that the tab shows, as the server merges it: its own choices over the settings. A
+     * control sends only the fields the person touched, so it never freezes the others.
      */
     let gate = { conversation: null, on: false, cap: 5, uncapped: false, error: null };
     /** What the panel's drawing listens to. */
@@ -132,6 +132,10 @@ export default function setup(pocket) {
         const [gateState, setGateState] = useState(gate);
         const [settingsState, setSettingsState] = useState(settings.current());
         const [draft, setDraft] = useState("");
+        // The cap field while the person edits it: the text they typed, so an empty or half-typed number stays
+        // visible, and the stored cap comes back only when blur finds it invalid or unchanged.
+        const [capDraft, setCapDraft] = useState(null);
+        const [capEditing, setCapEditing] = useState(false);
         // The clear action a first tap armed, and the revision it saw: a new list changes it, so the label returns.
         // The kind keeps one confirm from arming the other.
         const [sure, setSure] = useState(null);
@@ -155,6 +159,13 @@ export default function setup(pocket) {
 
             return settings.subscribe(setSettingsState);
         }, []);
+
+        // The stored cap moved (this tab's answer, another tab, a new read): follow it unless the person is typing.
+        useEffect(() => {
+            if (!capEditing) {
+                setCapDraft(null);
+            }
+        }, [gateState.cap]);
 
         /**
          * Send the list the person made, with the revision this tab read. It shows at once, and a refusal replaces
@@ -247,8 +258,9 @@ export default function setup(pocket) {
         const armed = (kind) => sure?.kind === kind && sure.rev === state.rev;
 
         /**
-         * Send 1 change of the gate: the server's current settings and this change. The panel shows the server's
-         * answer, so a refused write shows its reason and leaves the controls as they were.
+         * Send 1 change of the gate: only the fields the person touched. The server merges the rest from the
+         * session's settings and answers the effective gate, which the panel shows, so a refused write shows its
+         * reason and leaves the controls as they were.
          */
         const writeGate = (patch) => {
             const conversation = pocket.conversationId();
@@ -257,17 +269,10 @@ export default function setup(pocket) {
                 return;
             }
 
-            pocket
-                .api(`tasks/${conversation}/gate`, {
-                    on: gate.on,
-                    cap: gate.cap,
-                    uncapped: gate.uncapped,
-                    ...patch,
-                })
-                .then(
-                    (answer) => publishGate(conversation, answer),
-                    (failure) => publishGate(conversation, gate, failure.message),
-                );
+            pocket.api(`tasks/${conversation}/gate`, patch).then(
+                (answer) => publishGate(conversation, answer),
+                (failure) => publishGate(conversation, gate, failure.message),
+            );
         };
 
         if (state.conversation !== pocket.conversationId()) {
@@ -389,16 +394,25 @@ export default function setup(pocket) {
                                       type="number"
                                       min="1"
                                       max="50"
-                                      value=${gateState.cap}
-                                      disabled=${!gateState.on || gateState.uncapped}
-                                      onChange=${(event) => {
-                                          const cap = Number(event.currentTarget.value);
+                                      value=${capDraft ?? gateState.cap}
+                                      onFocus=${() => {
+                                          setCapEditing(true);
+                                          setCapDraft(String(gateState.cap));
+                                      }}
+                                      onInput=${(event) => setCapDraft(event.currentTarget.value)}
+                                      onBlur=${() => {
+                                          setCapEditing(false);
 
-                                          if (Number.isInteger(cap) && cap >= 1 && cap <= 50) {
+                                          const cap = Number(capDraft);
+                                          const valid = Number.isInteger(cap) && cap >= 1 && cap <= 50;
+
+                                          // A cap the server would take, and a change: save it, and keep it shown
+                                          // until the answer lands. Anything else falls back to the stored cap, so
+                                          // the field never shows a value that is not set.
+                                          if (valid && cap !== gateState.cap) {
                                               writeGate({ cap });
                                           } else {
-                                              // Not a cap the server would take: show the stored one again.
-                                              event.currentTarget.value = String(gate.cap);
+                                              setCapDraft(null);
                                           }
                                       }}
                                   />
@@ -407,7 +421,6 @@ export default function setup(pocket) {
                                   <input
                                       type="checkbox"
                                       checked=${gateState.uncapped}
-                                      disabled=${!gateState.on}
                                       onChange=${(event) => writeGate({ uncapped: event.currentTarget.checked })}
                                   />
                                   <span>uncapped</span>

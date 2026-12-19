@@ -16,7 +16,7 @@ import type { ConversationId, YieldDecision } from "@earendil-works/pi-durable";
 
 import type { Host, Web, WebRequest } from "../_pocket.d.ts";
 import { MAX_TASKS, Tasks } from "./core.ts";
-import { DEFAULT_CAP, DEFAULT_SETTINGS, SettingsDoc, settingsOf } from "./settings.ts";
+import { DEFAULT_SETTINGS, SettingsDoc, settingsOf } from "./settings.ts";
 import type { Settings } from "./settings.ts";
 
 /** The gate's settings for one session. */
@@ -39,8 +39,12 @@ export type RunState = { count: number; answers: string[] };
 /** A fresh loop state: no continuation yet. */
 export const emptyRun = (): RunState => ({ count: 0, answers: [] });
 
-/** The gate document: the person's settings, and the loop state beside them. */
-export type StoredGate = GateState & { run?: RunState };
+/**
+ * The gate document: the person's settings, each field only once they chose it, and the loop state beside them.
+ * A field that is absent is not the session's to set: it reads from the settings (gateOf), so a session that only
+ * armed follows the gear's cap.
+ */
+export type StoredGate = { on?: boolean; cap?: number; uncapped?: boolean; run?: RunState };
 
 /**
  * The gate's settings and run state, in their own document: the list and its revision stay exactly as they are.
@@ -54,7 +58,8 @@ export const GateDoc = defineDoc<StoredGate>({
     scope: "conversation",
     history: "latest",
     fork: "initial",
-    initial: () => ({ on: false, cap: DEFAULT_CAP, uncapped: DEFAULT_SETTINGS.uncapped }),
+    // Empty: every field a person did not choose reads from the settings, never from a copy made here.
+    initial: () => ({}),
     checkpointWhen: () => false,
 });
 
@@ -67,7 +72,10 @@ export function startGate(settings: Settings): GateState {
  * The gate's settings as they are stored: off when the document is absent or a field is, and a missing cap or
  * uncapped flag reads from the settings' defaults, not from a literal.
  */
-export function gateOf(stored: GateState | undefined, start: GateState = startGate(DEFAULT_SETTINGS)): GateState {
+export function gateOf(
+    stored: Partial<GateState> | undefined,
+    start: GateState = startGate(DEFAULT_SETTINGS),
+): GateState {
     return {
         on: stored?.on === true,
         cap: typeof stored?.cap === "number" ? stored.cap : start.cap,
@@ -75,28 +83,47 @@ export function gateOf(stored: GateState | undefined, start: GateState = startGa
     };
 }
 
+/** A write's fields: only those the person touched. */
+export type GatePatch = Partial<GateState>;
+
 /**
- * The settings from what the panel sends: all 3 fields, checked. The cap is a whole number from 1 to the list's
- * own limit: one continuation is for at least one task, and a list holds at most that many.
+ * The fields from what the panel sends: any of on, cap, and uncapped, each checked only when it is there. A field
+ * that is absent is not this write's to change: the document keeps what it had, and the rest reads from the
+ * settings. An empty body is a write that changes nothing, and it answers the effective gate. The cap is a whole
+ * number from 1 to the list's own limit: one continuation is for at least one task, and a list holds at most that
+ * many.
  */
-export function cleanGate(value: unknown): GateState {
+export function cleanGate(value: unknown): GatePatch {
     const gate = value as { on?: unknown; cap?: unknown; uncapped?: unknown } | null;
+    const patch: GatePatch = {};
 
-    if (typeof gate?.on !== "boolean") {
-        throw new Error("on must be true or false.");
+    if (gate?.on !== undefined) {
+        if (typeof gate.on !== "boolean") {
+            throw new Error("on must be true or false.");
+        }
+
+        patch.on = gate.on;
     }
 
-    const cap = gate.cap;
+    if (gate?.cap !== undefined) {
+        const cap = gate.cap;
 
-    if (typeof cap !== "number" || !Number.isInteger(cap) || cap < 1 || cap > MAX_TASKS) {
-        throw new Error(`cap must be a whole number from 1 to ${MAX_TASKS}.`);
+        if (typeof cap !== "number" || !Number.isInteger(cap) || cap < 1 || cap > MAX_TASKS) {
+            throw new Error(`cap must be a whole number from 1 to ${MAX_TASKS}.`);
+        }
+
+        patch.cap = cap;
     }
 
-    if (typeof gate.uncapped !== "boolean") {
-        throw new Error("uncapped must be true or false.");
+    if (gate?.uncapped !== undefined) {
+        if (typeof gate.uncapped !== "boolean") {
+            throw new Error("uncapped must be true or false.");
+        }
+
+        patch.uncapped = gate.uncapped;
     }
 
-    return { on: gate.on, cap, uncapped: gate.uncapped };
+    return patch;
 }
 
 /**
@@ -225,7 +252,7 @@ export function gateStep(web: Web) {
                         return terminal(null);
                     }
 
-                    if (!doc.on) {
+                    if (doc.on !== true) {
                         return terminal(null);
                     }
 
@@ -249,8 +276,8 @@ export function gateStep(web: Web) {
                         return terminal(null);
                     }
 
-                    doc.cap = gate.cap;
-                    doc.uncapped = gate.uncapped;
+                    // Only the loop state is written: a cap the person never chose stays absent, so the gear's
+                    // cap still reaches this session at every read.
                     doc.run = step.state;
 
                     return terminal({ continue: continueMessage(step.state.count, gate) });
@@ -349,28 +376,47 @@ export function registerGateRoutes(web: Web) {
 
     web.route("POST", "tasks/:conversation/gate", async (request) => {
         const conversation = sessionOf(request);
-        let next: GateState;
+        let patch: GatePatch;
 
         try {
-            next = cleanGate(request.body);
+            patch = cleanGate(request.body);
         } catch (failure) {
             throw web.error(400, failure instanceof Error ? failure.message : "Invalid gate.");
         }
 
-        // The 3 settings are written, never the loop state, except that turning the gate on or off starts a new
-        // loop: the count and the ring belong to one arming. The last choice wins for a switch, so there is no revision.
+        // Only the fields the body gives are written, never the loop state, except that a change of `on` starts a
+        // new loop: the count and the ring belong to one arming. A field the body leaves out is read from the
+        // session's settings (gateOf), so an armed session that never chose a cap follows the gear's. The last
+        // choice wins for a switch, so there is no revision.
         let changed = false;
         const saved = await request.commit(async (tx) => {
             const doc = await tx.doc(GateDoc, conversation);
-            changed = doc.on !== next.on || doc.cap !== next.cap || doc.uncapped !== next.uncapped;
+            const settings = settingsOf(await tx.doc(SettingsDoc, conversation));
+            const start = startGate(settings);
+            const before = gateOf(doc, start);
+            // The gate this write leaves behind: the patch over the document, defaults from the settings.
+            const after = gateOf({ ...doc, ...patch }, start);
 
-            if (doc.on !== next.on) {
+            if (after.on !== before.on) {
                 doc.run = emptyRun();
             }
 
-            Object.assign(doc, next);
+            if (patch.on !== undefined) {
+                doc.on = patch.on;
+            }
 
-            return next;
+            if (patch.cap !== undefined) {
+                doc.cap = patch.cap;
+            }
+
+            if (patch.uncapped !== undefined) {
+                doc.uncapped = patch.uncapped;
+            }
+
+            changed = after.on !== before.on || after.cap !== before.cap || after.uncapped !== before.uncapped;
+
+            // The effective gate, not the stored fields: the panel sees the merged values either way.
+            return after;
         });
 
         // A write that changed nothing sends nothing, so a saved form is not a refresh. The overview's badge

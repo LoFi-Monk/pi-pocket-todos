@@ -210,26 +210,36 @@ group("the gate document", () => {
     });
 
     it("fills a missing field from the default", () => {
-        assert.deepEqual(gateOf({ cap: 3 } as GateState), { on: false, cap: 3, uncapped: false });
+        assert.deepEqual(gateOf({ cap: 3 }), { on: false, cap: 3, uncapped: false });
     });
 
-    it("takes the whole setting, checked", () => {
+    it("starts empty, so a new gate reads every field from the settings", () => {
+        assert.deepEqual(GateDoc.definition.initial(), {});
+    });
+
+    it("takes any of the 3 fields, each checked only when it is there", () => {
+        assert.deepEqual(cleanGate({ on: true }), { on: true });
+        assert.deepEqual(cleanGate({ cap: 3 }), { cap: 3 });
+        assert.deepEqual(cleanGate({ uncapped: true }), { uncapped: true });
         assert.deepEqual(cleanGate({ on: true, cap: 3, uncapped: true }), { on: true, cap: 3, uncapped: true });
-        assert.deepEqual(cleanGate({ on: false, cap: 1, uncapped: false }), { on: false, cap: 1, uncapped: false });
+        assert.deepEqual(cleanGate({ on: false, cap: 1, uncapped: false }), {
+            on: false,
+            cap: 1,
+            uncapped: false,
+        });
+        // An empty body is a write that changes nothing: it gives no field, and it is not an error.
+        assert.deepEqual(cleanGate({}), {});
     });
 
     it("refuses a value the server cannot store", () => {
         for (const bad of [
-            {},
-            { cap: 5, uncapped: false },
-            { on: "yes", cap: 5, uncapped: false },
-            { on: true, cap: 0, uncapped: false },
-            { on: true, cap: 1.5, uncapped: false },
-            { on: true, cap: "5", uncapped: false },
-            { on: true, cap: 51, uncapped: false },
-            { on: true, uncapped: false },
+            { on: "yes" },
+            { cap: 0 },
+            { cap: 1.5 },
+            { cap: "5" },
+            { cap: 51 },
+            { uncapped: "yes" },
             { on: true, cap: 5, uncapped: "yes" },
-            { on: true, cap: 5 },
         ]) {
             assert.throws(() => cleanGate(bad), /must be/, JSON.stringify(bad));
         }
@@ -513,14 +523,22 @@ group("the step task", () => {
         ]);
     });
 
-    it("takes the settings' cap for a gate that never set one", async () => {
+    it("takes the settings' cap for a gate that never set one, and does not copy it in", async () => {
         const fake = fakeWeb({ gate: { on: true }, settings: { cap: 2 }, list: [{ text: "one", status: "pending" }] });
 
         await fake.runStep(await ask(fake));
 
-        // The run continues, and the effective cap is stored with it, so the next call reads the same one.
+        // The run continues at the settings' cap 2...
         assert.equal(gateDoc(fake).run?.count, 1);
-        assert.equal(gateDoc(fake).cap, 2);
+        assert.deepEqual(fake.outcome(), {
+            status: "terminal",
+            outcome: {
+                status: "completed",
+                result: { continue: continueMessage(1, { on: true, cap: 2, uncapped: false }) },
+            },
+        });
+        // ...and the document still has no cap of its own, so the gear's next cap reaches it too.
+        assert.equal(gateDoc(fake).cap, undefined);
     });
 
     it("keeps the count across generation tasks, so the cap still applies", async () => {
@@ -626,10 +644,10 @@ group("the gate routes", () => {
         const post = (body: unknown) => routes.get("POST tasks/:conversation/gate")!(request(7, { body }));
 
         // Arm, change the cap, change uncapped, disarm: each one is news for the overview's rail.
-        await post({ on: true, cap: 5, uncapped: false });
-        await post({ on: true, cap: 2, uncapped: false });
-        await post({ on: true, cap: 2, uncapped: true });
-        await post({ on: false, cap: 2, uncapped: true });
+        await post({ on: true });
+        await post({ cap: 2 });
+        await post({ uncapped: true });
+        await post({ on: false });
 
         assert.deepEqual(sent, [
             { name: "todos-gate", data: { conversation: 7, gate: { on: true, cap: 5, uncapped: false } } },
@@ -642,16 +660,64 @@ group("the gate routes", () => {
     it("sends nothing when a write changes nothing", async () => {
         const { routes, request, sent } = fakeWeb({ gate: ON });
 
-        await routes.get("POST tasks/:conversation/gate")!(request(7, { body: ON }));
+        await routes.get("POST tasks/:conversation/gate")!(request(7, { body: { on: true } }));
 
         assert.deepEqual(sent, []);
+    });
+
+    it("stores only the fields the body gives, so a session that only armed follows the gear", async () => {
+        const { routes, request, docs, key } = fakeWeb();
+
+        assert.deepEqual(await routes.get("POST tasks/:conversation/gate")!(request(7, { body: { on: true } })), {
+            on: true,
+            cap: DEFAULT_CAP,
+            uncapped: false,
+        });
+
+        const stored = docs.get(key(GateDoc.definition.kind)) as StoredGate;
+
+        assert.equal(stored.on, true);
+        // Absent, not copied from the settings: the effective cap is the settings' at every read.
+        assert.equal("cap" in stored, false);
+        assert.equal("uncapped" in stored, false);
+    });
+
+    it("answers the effective gate for an empty body, and writes nothing", async () => {
+        const { routes, request, docs, key } = fakeWeb({ gate: { on: true }, settings: { cap: 9 } });
+
+        assert.deepEqual(await routes.get("POST tasks/:conversation/gate")!(request(7, { body: {} })), {
+            on: true,
+            cap: 9,
+            uncapped: false,
+        });
+        assert.deepEqual(docs.get(key(GateDoc.definition.kind)), { on: true });
+    });
+
+    it("follows the gear's cap in a session that never chose one, and keeps a chosen one", async () => {
+        const { routes, request } = fakeWeb();
+        const postGate = (body: unknown) => routes.get("POST tasks/:conversation/gate")!(request(7, { body }));
+        const readGate = async () => (await routes.get("GET tasks/:conversation/gate")!(request(7))) as GateState;
+        const gear = (cap: number) =>
+            routes.get("POST task-settings/:conversation")!(
+                request(7, { body: { gate: true, overview: true, cap, uncapped: false, cleanDays: 7 } }),
+            );
+
+        // Arming writes only the switch, so the cap is the gear's at every read.
+        await postGate({ on: true });
+        await gear(9);
+        assert.equal((await readGate()).cap, 9);
+
+        // The person's own choice overrides the gear for this session.
+        await postGate({ cap: 3 });
+        await gear(12);
+        assert.equal((await readGate()).cap, 3);
     });
 
     it("keeps the loop state when only the cap changes", async () => {
         const loop = { count: 2, answers: ["42", "41"] };
         const { routes, request, docs, key } = fakeWeb({ gate: { ...ON, run: loop } });
 
-        await routes.get("POST tasks/:conversation/gate")!(request(7, { body: { on: true, cap: 7, uncapped: false } }));
+        await routes.get("POST tasks/:conversation/gate")!(request(7, { body: { cap: 7 } }));
 
         const stored = docs.get(key(GateDoc.definition.kind)) as StoredGate;
         assert.deepEqual(stored.run, loop);
@@ -665,12 +731,12 @@ group("the gate routes", () => {
         const stored = () => docs.get(key(GateDoc.definition.kind)) as StoredGate;
 
         // Disarm, as Stop loop does.
-        await post({ on: false, cap: 5, uncapped: false });
+        await post({ on: false });
         assert.deepEqual(stored().run, { count: 0, answers: [] });
 
         // Arm again: the count starts over.
         docs.set(key(GateDoc.definition.kind), { on: false, cap: 5, uncapped: false, run: loop });
-        await post({ on: true, cap: 5, uncapped: false });
+        await post({ on: true });
         assert.deepEqual(stored().run, { count: 0, answers: [] });
     });
 
@@ -690,8 +756,12 @@ group("the gate routes", () => {
         const { routes, request } = fakeWeb();
 
         await assert.rejects(
-            routes.get("POST tasks/:conversation/gate")!(request(7, { body: { on: true, cap: 0, uncapped: false } })),
+            routes.get("POST tasks/:conversation/gate")!(request(7, { body: { on: true, cap: 0 } })),
             /cap must be a whole number from 1 to 50/,
+        );
+        await assert.rejects(
+            routes.get("POST tasks/:conversation/gate")!(request(7, { body: { on: "yes" } })),
+            /on must be true or false/,
         );
     });
 
