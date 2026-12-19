@@ -35,6 +35,7 @@ it("copies the drop-in and retires the gallery record on the first run", async (
     );
     // The shipped list, pinned: the entry's modules beside the panel and its style.
     const shipped = [
+        "cleanup.ts",
         "core.ts",
         "gate.ts",
         "index.js",

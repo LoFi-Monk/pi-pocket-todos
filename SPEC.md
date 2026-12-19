@@ -57,6 +57,13 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R39.** `Clear unfinished` and `Clear tasks` write on the second tap: the first tap changes the label to `Sure? Tap again` and writes nothing, a changed list puts the label back, `Clear unfinished` keeps the done tasks, and `Clear tasks` empties the list. `settled`. Check: `todos-ui.test.ts`.
 - **R41.** The task lists say done and unfinished, never completed or incomplete. `settled`. Check: `todos-ui.test.ts`, `overview-ui.test.ts`.
 
+## The sweep
+
+- **R45.** The sweep is the owner-only route `POST cleanup`, and it takes no session id from the request: it retires only the unarchived sessions that `request.sessions()` gives, and each session's own `cleanDays` decides its list. `settled`. Check: `cleanup.test.ts`. See ADR 0006.
+- **R46.** A list is stale only when `cleanDays` is more than 0 and its age is more than `cleanDays` days: exactly at the limit it is not stale, and a list with no `touchedAt` reads as epoch 0. `settled`. Check: `cleanup.test.ts`. See ADR 0006.
+- **R47.** Each retirement is one commit for one document (`tx.retireDoc(Tasks, conversation)`), then one `todos` event with `retired: true`, which makes the panel show the empty list at revision 0 and remove the status line. `settled`. Check: `cleanup.test.ts`, `todos-ui.test.ts`. See ADR 0006.
+- **R48.** The browser module calls the sweep once when it loads and once an hour after that, clears the timer when the module goes, and a failed call changes nothing in the panel. `settled`. Check: `todos-ui.test.ts`. See ADR 0006.
+
 ## Settings
 
 - **R27.** The settings live in this module's own conversation-scoped document, kind `x.todos.settings` (`gate`, `overview`, `cap`, `uncapped`, `cleanDays`), with `fork: "initial"`, and the extension never edits `config.json`. `settled`. Check: `settings.test.ts`.

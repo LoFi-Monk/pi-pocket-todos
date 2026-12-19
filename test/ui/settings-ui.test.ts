@@ -123,6 +123,7 @@ const PAGE = `<!doctype html>
                 useState,
                 Loader: () => h("span", { class: "loader" }, "loading"),
                 style: () => {},
+                onDispose: () => {},
                 conversationId: () => conversation,
                 onConversation: (listener) => {
                     conversationListeners.push(listener);

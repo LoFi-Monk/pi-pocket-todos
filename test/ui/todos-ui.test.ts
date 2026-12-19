@@ -71,6 +71,21 @@ const PAGE = `<!doctype html>
             ]);
             const writes = [];
             const gateWrites = [];
+            // The sweep's timer and cleanup: recorded, so no test waits an hour and the disposal is checked.
+            const intervals = [];
+            const cleared = [];
+            const disposers = [];
+            const cleanupCalls = [];
+            const realSetInterval = window.setInterval;
+            const realClearInterval = window.clearInterval;
+            window.setInterval = (run, delay) => {
+                intervals.push(delay);
+                return realSetInterval(run, delay);
+            };
+            window.clearInterval = (id) => {
+                cleared.push(id);
+                return realClearInterval(id);
+            };
             // The gate's memory: one setting for each session, the defaults until one is written.
             const gates = new Map();
             const styles = [];
@@ -92,6 +107,11 @@ const PAGE = `<!doctype html>
 
             // The 2 routes, with their contract: items and rev in each answer, and 409 for a stale revision.
             async function api(path, body) {
+                if (path === "cleanup") {
+                    cleanupCalls.push(body);
+                    return { retired: 0 };
+                }
+
                 if (path.startsWith("task-settings/")) return { ...settings };
 
                 const gateMatch = path.match(/^tasks\\/(\\d+)\\/gate$/);
@@ -185,7 +205,9 @@ const PAGE = `<!doctype html>
                 },
                 openSheet: () => {},
                 on: (name, handler) => {
-                    handlers.set(name, handler);
+                    // The app lets several listeners share an event name: index.js and the overview both
+                    // listen for "todos", so the fake keeps a list, not one handler.
+                    handlers.set(name, [...(handlers.get(name) ?? []), handler]);
                 },
                 onConversation: (listener) => {
                     conversationListeners.push(listener);
@@ -204,6 +226,9 @@ const PAGE = `<!doctype html>
                 },
                 api,
                 conversationId: () => conversation,
+                onDispose: (run) => {
+                    disposers.push(run);
+                },
             };
 
             setup(pocket);
@@ -212,6 +237,11 @@ const PAGE = `<!doctype html>
             // What the test reads and does from outside the page.
             window.__writes = writes;
             window.__gateWrites = gateWrites;
+            window.__intervals = intervals;
+            window.__cleared = cleared;
+            window.__disposers = disposers;
+            window.__cleanupCalls = cleanupCalls;
+            window.__fire = (name, data) => (handlers.get(name) ?? []).forEach((run) => run(data));
             window.__gate = () => gates.get(7);
             window.__styles = styles;
             window.__toolCalls = toolCalls;
@@ -585,6 +615,54 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
         (await page.evaluate(() => document.querySelector(".td-gate-row span")!.getBoundingClientRect().height)) < 20,
         "the Persist label stays on one line at a narrow width",
     );
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("calls the sweep on load, registers the hourly timer, and clears it when the module goes", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    // One catch-up call at load, with no session id: the route reads the sessions itself.
+    assert.deepEqual(await page.evaluate(() => (window as any).__cleanupCalls), [{}]);
+    // One timer, an hour.
+    assert.deepEqual(await page.evaluate(() => (window as any).__intervals), [60 * 60 * 1000]);
+
+    // The module's disposal clears it.
+    await page.evaluate(() => (window as any).__disposers.forEach((run: () => void) => run()));
+    assert.equal(await page.evaluate(() => (window as any).__cleared.length), 1);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("drops the panel's list when the sweep retires its session", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    // A write first, so the panel shows revision 1: a plain rev-0 event would be ignored as a slower answer.
+    await page.click(".td-task:nth-child(1) .td-check");
+    await page.waitForFunction(() => (window as any).__status?.text === "2/3");
+
+    // Another session's retirement changes nothing in this tab.
+    await page.evaluate(() => (window as any).__fire("todos", { conversation: 8, retired: true }));
+    assert.equal(await page.locator(".td-task").count(), 3);
+
+    await page.evaluate(() => (window as any).__fire("todos", { conversation: 7, retired: true }));
+    await page.waitForFunction(() => document.querySelectorAll(".td-task").length === 0);
+    // Nothing is left to count, so the status line goes too.
+    assert.equal(await page.evaluate(() => (window as any).__status ?? null), null);
 
     assert.deepEqual(failures, []);
 

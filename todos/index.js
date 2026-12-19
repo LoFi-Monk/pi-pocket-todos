@@ -98,6 +98,20 @@ export default function setup(pocket) {
         draw();
     };
 
+    /**
+     * The list of a retired session: the sweep detached its document, so the panel shows the empty list at
+     * revision 0 and the status line goes. It is not a stale answer, so it skips publish's revision check.
+     */
+    const dropped = (conversation) => {
+        shown = { conversation, items: [], rev: 0, error: null };
+
+        for (const listener of listeners) {
+            listener(shown);
+        }
+
+        draw();
+    };
+
     const publishGate = (conversation, value, error = null) => {
         gate = {
             conversation,
@@ -460,12 +474,32 @@ export default function setup(pocket) {
         );
     });
 
-    // A change from Pi's tool, or from another tab: take its revision too, so the next write is not refused.
-    pocket.on("todos", ({ conversation, items, rev }) => {
-        if (conversation === pocket.conversationId()) {
-            publish(conversation, items, rev);
+    // A change from Pi's tool, another tab, or the sweep: take its revision too, so the next write is not refused.
+    pocket.on("todos", ({ conversation, items, rev, retired }) => {
+        if (conversation !== pocket.conversationId()) {
+            return;
         }
+
+        // A retirement reads as revision 0, which publish would take for a slower old answer: drop it here.
+        if (retired === true) {
+            dropped(conversation);
+
+            return;
+        }
+
+        publish(conversation, items, rev);
     });
+
+    // The sweep runs on the server, in a route: a module-level timer cannot commit documents. The first call is the
+    // catch-up for what aged while no tab was open, and the hourly one keeps it current while this tab is.
+    const sweep = () =>
+        pocket.api("cleanup", {}).catch(() => {
+            // A failed sweep is not the panel's problem: the next call tries again.
+        });
+
+    sweep();
+    const sweepTimer = setInterval(sweep, 60 * 60 * 1000);
+    pocket.onDispose(() => clearInterval(sweepTimer));
 
     pocket.toolCall({
         tool: "todo_write",

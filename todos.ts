@@ -6,6 +6,7 @@
 import { defineExtension } from "@earendil-works/pi-durable";
 
 import type { Host, Web } from "./_pocket.d.ts";
+import { registerCleanupRoute } from "./todos/cleanup.ts";
 import { gateHook, gateStep, registerGateRoutes } from "./todos/gate.ts";
 import { registerOverviewRoute } from "./todos/overview.ts";
 import { todosSection } from "./todos/prompt.ts";
@@ -26,6 +27,7 @@ export default function createTodos(host: Host, web: Web) {
     registerGateRoutes(web);
     registerOverviewRoute(web);
     registerSettingsRoutes(web);
+    registerCleanupRoute(web);
 
     return defineExtension({
         name: "todos",
