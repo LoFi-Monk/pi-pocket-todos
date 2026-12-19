@@ -1,0 +1,400 @@
+{
+  "light": {
+    "text": {
+      "xs": {
+        "$type": "dimension",
+        "$value": "12px"
+      },
+      "sm": {
+        "$type": "dimension",
+        "$value": "14px"
+      },
+      "base": {
+        "$type": "dimension",
+        "$value": "16px"
+      }
+    },
+    "space": {
+      "1": {
+        "$type": "dimension",
+        "$value": "4px"
+      },
+      "2": {
+        "$type": "dimension",
+        "$value": "8px"
+      },
+      "3": {
+        "$type": "dimension",
+        "$value": "12px"
+      },
+      "4": {
+        "$type": "dimension",
+        "$value": "16px"
+      },
+      "7": {
+        "$type": "dimension",
+        "$value": "28px"
+      },
+      "0-5": {
+        "$type": "dimension",
+        "$value": "2px"
+      },
+      "1-5": {
+        "$type": "dimension",
+        "$value": "6px"
+      },
+      "2-5": {
+        "$type": "dimension",
+        "$value": "10px"
+      },
+      "3-5": {
+        "$type": "dimension",
+        "$value": "14px"
+      }
+    },
+    "radius": {
+      "sm": {
+        "$type": "dimension",
+        "$value": "6px"
+      },
+      "md": {
+        "$type": "dimension",
+        "$value": "8px"
+      },
+      "lg": {
+        "$type": "dimension",
+        "$value": "10px"
+      },
+      "full": {
+        "$type": "dimension",
+        "$value": "999px"
+      }
+    },
+    "motion": {
+      "duration": {
+        "fill": {
+          "$type": "duration",
+          "$value": "160ms"
+        },
+        "hover": {
+          "$type": "duration",
+          "$value": "140ms"
+        },
+        "spin": {
+          "$type": "duration",
+          "$value": "800ms",
+          "$description": "One full turn of the app's Spinner (the quadrant), as the test page shows it"
+        }
+      }
+    },
+    "color": {
+      "bg": {
+        "base": {
+          "$type": "color",
+          "$value": "#ffffff",
+          "$description": "Panel and page ground (theme --bg)"
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#f4f4f4",
+          "$description": "Card, chip and hover surface (theme --card)"
+        }
+      },
+      "text": {
+        "primary": {
+          "$type": "color",
+          "$value": "#222222",
+          "$description": "Primary text (theme --text)"
+        },
+        "muted": {
+          "$type": "color",
+          "$value": "#666666",
+          "$description": "Secondary text and quiet controls (theme --muted)"
+        }
+      },
+      "border": {
+        "default": {
+          "$type": "color",
+          "$value": "#dddddd",
+          "$description": "Lines, tracks and dividers (theme --line)"
+        },
+        "strong": {
+          "$type": "color",
+          "$value": "#bbbbbb",
+          "$description": "Circle borders and struck text (theme --line-strong)"
+        }
+      },
+      "accent": {
+        "default": {
+          "$type": "color",
+          "$value": "#3366cc",
+          "$description": "Active step, ring and badge fill (theme --accent)"
+        },
+        "ink": {
+          "$type": "color",
+          "$value": "#ffffff",
+          "$description": "Text and check on an accent or success fill (theme --bg)"
+        },
+        "soft": {
+          "$type": "color",
+          "$value": "#3366cc24",
+          "$description": "Soft accent fill for an open tool (theme --accent-soft, 14%)"
+        }
+      },
+      "status": {
+        "success": {
+          "$type": "color",
+          "$value": "#1e7c6c",
+          "$description": "Done circle and progress fill (theme --ok, darkened from #228877 so the check glyph holds 4.5:1 on the circle)"
+        },
+        "warning": {
+          "$type": "color",
+          "$value": "#8a5f00",
+          "$description": "Uncapped flag (theme --warn, darkened to hold 4.5:1 on light grounds)"
+        },
+        "danger": {
+          "$type": "color",
+          "$value": "#cc3333",
+          "$description": "Errors, refused writes and delete hover (theme --err)"
+        }
+      },
+      "spark": {
+        "default": {
+          "$type": "color",
+          "$value": "#ad8ee6",
+          "$description": "The spinner's second colour (theme --spark)"
+        }
+      },
+      "overlay": {
+        "scrim": {
+          "$type": "color",
+          "$value": "#2222228c",
+          "$description": "The dim behind a sheet (theme --scrim, 55% of the desk)"
+        }
+      },
+      "timeline": {
+        "connector": {
+          "$type": "color",
+          "$value": "#dddddd",
+          "$description": "Dotted path between task rows; quiet in light, lifted in dark (2.6:1) to read on the ink ground"
+        },
+        "ring": {
+          "$type": "color",
+          "$value": "#8c8c94",
+          "$description": "Pending task circle border; 3.0:1 or more on panel and card grounds in light"
+        }
+      }
+    }
+  },
+  "dark": {
+    "text": {
+      "xs": {
+        "$type": "dimension",
+        "$value": "12px"
+      },
+      "sm": {
+        "$type": "dimension",
+        "$value": "14px"
+      },
+      "base": {
+        "$type": "dimension",
+        "$value": "16px"
+      }
+    },
+    "space": {
+      "1": {
+        "$type": "dimension",
+        "$value": "4px"
+      },
+      "2": {
+        "$type": "dimension",
+        "$value": "8px"
+      },
+      "3": {
+        "$type": "dimension",
+        "$value": "12px"
+      },
+      "4": {
+        "$type": "dimension",
+        "$value": "16px"
+      },
+      "7": {
+        "$type": "dimension",
+        "$value": "28px"
+      },
+      "0-5": {
+        "$type": "dimension",
+        "$value": "2px"
+      },
+      "1-5": {
+        "$type": "dimension",
+        "$value": "6px"
+      },
+      "2-5": {
+        "$type": "dimension",
+        "$value": "10px"
+      },
+      "3-5": {
+        "$type": "dimension",
+        "$value": "14px"
+      }
+    },
+    "radius": {
+      "sm": {
+        "$type": "dimension",
+        "$value": "6px"
+      },
+      "md": {
+        "$type": "dimension",
+        "$value": "8px"
+      },
+      "lg": {
+        "$type": "dimension",
+        "$value": "10px"
+      },
+      "full": {
+        "$type": "dimension",
+        "$value": "999px"
+      }
+    },
+    "motion": {
+      "duration": {
+        "fill": {
+          "$type": "duration",
+          "$value": "160ms"
+        },
+        "hover": {
+          "$type": "duration",
+          "$value": "140ms"
+        },
+        "spin": {
+          "$type": "duration",
+          "$value": "800ms",
+          "$description": "One full turn of the app's Spinner (the quadrant), as the test page shows it"
+        }
+      }
+    },
+    "color": {
+      "bg": {
+        "base": {
+          "$type": "color",
+          "$value": "#1a1b26",
+          "$description": "Panel and page ground (theme --bg)"
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#20212d",
+          "$description": "Card, chip and hover surface (theme --card)"
+        }
+      },
+      "text": {
+        "primary": {
+          "$type": "color",
+          "$value": "#c0caf5",
+          "$description": "Primary text (theme --text)"
+        },
+        "muted": {
+          "$type": "color",
+          "$value": "#8389a8",
+          "$description": "Secondary text and quiet controls (theme --muted)"
+        }
+      },
+      "border": {
+        "default": {
+          "$type": "color",
+          "$value": "#2d2e3d",
+          "$description": "Lines, tracks and dividers (theme --line)"
+        },
+        "strong": {
+          "$type": "color",
+          "$value": "#3f4254",
+          "$description": "Circle borders and struck text (theme --line-strong)"
+        }
+      },
+      "accent": {
+        "default": {
+          "$type": "color",
+          "$value": "#7aa2f7",
+          "$description": "Active step, ring and badge fill (theme --accent)"
+        },
+        "ink": {
+          "$type": "color",
+          "$value": "#1a1b26",
+          "$description": "Text and check on an accent or success fill (theme --bg)"
+        },
+        "soft": {
+          "$type": "color",
+          "$value": "#7aa2f724",
+          "$description": "Soft accent fill for an open tool (theme --accent-soft, 14%)"
+        }
+      },
+      "status": {
+        "success": {
+          "$type": "color",
+          "$value": "#9ece6a",
+          "$description": "Done circle and progress fill (theme --ok, darkened from #228877 so the check glyph holds 4.5:1 on the circle)"
+        },
+        "warning": {
+          "$type": "color",
+          "$value": "#e0af68",
+          "$description": "Uncapped flag (theme --warn, darkened to hold 4.5:1 on light grounds)"
+        },
+        "danger": {
+          "$type": "color",
+          "$value": "#f7768e",
+          "$description": "Errors, refused writes and delete hover (theme --err)"
+        }
+      },
+      "spark": {
+        "default": {
+          "$type": "color",
+          "$value": "#ad8ee6",
+          "$description": "The spinner's second colour (theme --spark)"
+        }
+      },
+      "overlay": {
+        "scrim": {
+          "$type": "color",
+          "$value": "#0e0e148c",
+          "$description": "The dim behind a sheet (theme --scrim, 55% of the desk)"
+        }
+      },
+      "timeline": {
+        "connector": {
+          "$type": "color",
+          "$value": "#565b80",
+          "$description": "Dotted path between task rows; quiet in light, lifted in dark (2.6:1) to read on the ink ground"
+        },
+        "ring": {
+          "$type": "color",
+          "$value": "#757b9e",
+          "$description": "Pending task circle border; 3.0:1 or more on panel and card grounds in light"
+        }
+      }
+    }
+  },
+  "$themes": [
+    {
+      "id": "light",
+      "name": "light",
+      "selectedTokenSets": {
+        "light": "enabled",
+        "dark": "disabled"
+      }
+    },
+    {
+      "id": "dark",
+      "name": "dark",
+      "selectedTokenSets": {
+        "light": "disabled",
+        "dark": "enabled"
+      }
+    }
+  ],
+  "$metadata": {
+    "tokenSetOrder": [
+      "light",
+      "dark"
+    ]
+  }
+}

@@ -1,0 +1,141 @@
+<script type="application/json" id="pocket-component">
+  {
+    "name": "Task row",
+    "description": "One stop of the panel's timeline: a circle that toggles the task, its text, the now badge on the active stop, and the delete button. Rows in one list join with a connector: dotted ahead of work, solid in success under a done task.",
+    "states": ["pending", "done", "active", "running", "hover"]
+  }
+</script>
+<style>
+  .pk-tasks { display: grid; margin: 0; padding: 0; list-style: none; max-width: calc(var(--space-4) * 20); }
+  .pk-task {
+    position: relative;
+    display: grid;
+    grid-template-columns: calc(var(--space-4) + var(--space-1)) 1fr auto;
+    align-items: start;
+    gap: var(--space-2);
+    padding: var(--space-1-5) var(--space-1);
+    border-radius: var(--radius-md);
+  }
+  .pk-task.is-hover { background: var(--color-bg-surface); }
+  /* The connector at the circle's centre: 4 px padding + half of 20 px, less half of the 2 px line. */
+  .pk-task::before {
+    content: "";
+    position: absolute;
+    top: var(--space-7);
+    bottom: calc(var(--space-1-5) * -1);
+    left: calc(var(--space-3) + var(--space-0-5) / 2);
+    border-left: var(--space-0-5) dotted var(--color-timeline-connector);
+  }
+  .pk-task:last-child::before { content: none; }
+  /* Leaving a done task the path turns solid in the success colour: the stretch behind the person is finished. */
+  .pk-task.is-done::before { border-left: var(--space-0-5) solid var(--color-status-success); }
+  .pk-task .circle {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--space-4) + var(--space-1));
+    height: calc(var(--space-4) + var(--space-1));
+    padding: 0;
+    border: var(--space-0-5) solid var(--color-timeline-ring);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-accent-ink);
+    font-size: var(--text-xs);
+    line-height: 1;
+    cursor: pointer;
+  }
+  /* A 44 px hit area around the 20 px circle without changing the row's height. */
+  .pk-task .circle::after { content: ""; position: absolute; inset: calc((var(--space-4) * 2 + var(--space-3) - (var(--space-4) + var(--space-1))) / -2); }
+  .pk-task.is-done .circle { border-color: var(--color-status-success); background: var(--color-status-success); }
+  .pk-task.is-active .circle, .pk-task .circle.is-ring { border-color: var(--color-accent-default); }
+  .pk-task.is-running .circle { border: 0; }
+  .pk-task .main { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1-5); min-width: 0; }
+  .pk-task .text { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; color: var(--color-text-primary); }
+  .pk-task.is-done .text { color: var(--color-text-muted); text-decoration: line-through; text-decoration-color: var(--color-border-strong); }
+  .pk-task.is-active .text { color: var(--color-accent-default); font-weight: 600; }
+  .pk-task .badge {
+    padding: var(--space-0-5) var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-accent-default);
+    color: var(--color-accent-ink);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .pk-task .drop {
+    position: relative;
+    padding: 0 var(--space-0-5);
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: var(--text-base);
+    line-height: 1;
+    cursor: pointer;
+    visibility: hidden;
+  }
+  .pk-task .drop::after { content: ""; position: absolute; inset: calc((var(--space-4) * 2 + var(--space-3) - var(--space-4)) / -2); }
+  .pk-task.is-hover .drop, .pk-task .drop:focus-visible { visibility: visible; }
+  .pk-task .drop:hover { color: var(--color-status-danger); }
+  @media (hover: none) { .pk-task .drop { visibility: visible; } }
+  /* The app's Spinner as the active stop's marker while the session runs. */
+  .pk-task .spinner {
+    position: relative; display: inline-block; flex: none;
+    width: var(--space-2-5); height: var(--space-2-5);
+    background:
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 0 0 / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat,
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 100% 0 / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat,
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 0 100% / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat,
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 100% 100% / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat;
+  }
+  .pk-task .spinner::before {
+    content: ""; position: absolute; left: 0; top: 0;
+    width: calc(50% - var(--space-0-5) / 2); height: calc(50% - var(--space-0-5) / 2);
+    background: var(--color-accent-default);
+    animation: pk-quadrant var(--motion-duration-spin) steps(1, end) infinite;
+  }
+  @keyframes pk-quadrant {
+    0% { transform: translate(0, calc(100% + var(--space-0-5))); background: var(--color-accent-default); }
+    25% { transform: translate(0, 0); background: color-mix(in oklab, var(--color-accent-default) 67%, var(--color-spark-default)); }
+    50% { transform: translate(calc(100% + var(--space-0-5)), 0); background: color-mix(in oklab, var(--color-accent-default) 33%, var(--color-spark-default)); }
+    75% { transform: translate(calc(100% + var(--space-0-5)), calc(100% + var(--space-0-5))); background: var(--color-spark-default); }
+  }
+  @media (prefers-reduced-motion: reduce) { .pk-task .spinner::before { animation: none; } }
+</style>
+<template data-state="pending"
+  ><ul class="pk-tasks"><li class="pk-task">
+    <button class="circle" type="button" aria-pressed="false" aria-label="Done: Check the panel at 390 px"></button>
+    <span class="main"><span class="text">Check the panel at 390 px</span></span>
+    <button class="drop" type="button" aria-label="Delete: Check the panel at 390 px">×</button>
+  </li></ul></template>
+<template data-state="done"
+  ><ul class="pk-tasks"><li class="pk-task is-done">
+    <button class="circle" type="button" aria-pressed="true" aria-label="Done: Read the panel and overview code">✓</button>
+    <span class="main"><span class="text">Read the panel and overview code</span></span>
+    <button class="drop" type="button" aria-label="Delete: Read the panel and overview code">×</button>
+  </li><li class="pk-task">
+    <button class="circle" type="button" aria-pressed="false" aria-label="Done: Check the panel at 390 px"></button>
+    <span class="main"><span class="text">Check the panel at 390 px</span></span>
+    <button class="drop" type="button" aria-label="Delete: Check the panel at 390 px">×</button>
+  </li></ul></template>
+<template data-state="active"
+  ><ul class="pk-tasks"><li class="pk-task is-active">
+    <button class="circle" type="button" aria-pressed="false" aria-label="Done: Check the panel at 390 px"></button>
+    <span class="main"><span class="text">Check the panel at 390 px</span><span class="badge">now</span></span>
+    <button class="drop" type="button" aria-label="Delete: Check the panel at 390 px">×</button>
+  </li></ul></template>
+<template data-state="running"
+  ><ul class="pk-tasks"><li class="pk-task is-active is-running">
+    <button class="circle" type="button" aria-pressed="false" aria-label="Running"><span class="spinner" role="status" aria-label="Running"></span></button>
+    <span class="main"><span class="text">Check the panel at 390 px</span><span class="badge">now</span></span>
+    <button class="drop" type="button" aria-label="Delete: Check the panel at 390 px">×</button>
+  </li></ul></template>
+<template data-state="hover"
+  ><ul class="pk-tasks"><li class="pk-task is-hover">
+    <button class="circle" type="button" aria-pressed="false" aria-label="Done: Decide the clear action names"></button>
+    <span class="main"><span class="text">Decide the clear action names</span></span>
+    <button class="drop" type="button" aria-label="Delete: Decide the clear action names">×</button>
+  </li></ul></template>

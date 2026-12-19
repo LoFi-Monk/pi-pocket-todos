@@ -1,0 +1,37 @@
+<script type="application/json" id="pocket-component">
+  {
+    "name": "Link button",
+    "description": "A quiet text action: Clear done, Clear unfinished, Clear tasks, Clear finished and Stop loop.",
+    "states": ["default", "hover", "focus", "danger", "disabled"]
+  }
+</script>
+<style>
+  .pk-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: calc(var(--space-4) * 2 + var(--space-3));
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--motion-duration-hover) ease, background-color var(--motion-duration-hover) ease;
+  }
+  .pk-link:hover, .pk-link.is-hover { color: var(--color-text-primary); background: var(--color-bg-surface); }
+  .pk-link:focus-visible, .pk-link.is-focus {
+    outline: calc(var(--space-1) / 2) solid var(--color-accent-default);
+    outline-offset: var(--space-0-5);
+  }
+  .pk-link.danger, .pk-link.is-danger { color: var(--color-status-danger); }
+  .pk-link.danger:hover, .pk-link.is-danger.is-hover { color: var(--color-status-danger); background: var(--color-bg-surface); }
+  .pk-link:disabled, .pk-link.is-disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+<template data-state="default"><button class="pk-link" type="button">Clear done</button><button class="pk-link" type="button">Clear unfinished</button></template>
+<template data-state="hover"><button class="pk-link is-hover" type="button">Clear done</button></template>
+<template data-state="focus"><button class="pk-link is-focus" type="button">Clear done</button></template>
+<template data-state="danger"><button class="pk-link danger" type="button">Stop loop</button></template>
+<template data-state="disabled"><button class="pk-link is-disabled" type="button" disabled>Clear done</button></template>

@@ -1,0 +1,54 @@
+<script type="application/json" id="pocket-component">
+  { "name": "Button", "states": ["default", "hover", "focus", "disabled"] }
+</script>
+<style>
+  .pk-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(var(--space-4) * 2 + var(--space-3));
+    padding: var(--space-1-5) var(--space-4);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-duration-hover) ease, border-color var(--motion-duration-hover) ease, color var(--motion-duration-hover) ease;
+  }
+  .pk-button:hover, .pk-button.is-hover { border-color: var(--color-border-strong); }
+  .pk-button:focus-visible, .pk-button.is-focus {
+    outline: calc(var(--space-1) / 2) solid var(--color-accent-default);
+    outline-offset: var(--space-0-5);
+  }
+  .pk-button.primary {
+    background: var(--color-accent-default);
+    border-color: var(--color-accent-default);
+    color: var(--color-accent-ink);
+    font-weight: 600;
+  }
+  .pk-button.primary:hover, .pk-button.primary.is-hover { border-color: var(--color-accent-ink); }
+  .pk-button:disabled, .pk-button.is-disabled {
+    background: var(--color-bg-base);
+    border-color: var(--color-border-default);
+    color: var(--color-text-muted);
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+</style>
+<template data-state="default"
+  ><button class="pk-button" type="button">Add</button>
+  <button class="pk-button primary" type="button">Save settings</button></template
+><template data-state="hover"
+  ><button class="pk-button is-hover" type="button">Add</button>
+  <button class="pk-button primary is-hover" type="button">Save settings</button></template
+><template data-state="focus"
+  ><button class="pk-button is-focus" type="button">Add</button>
+  <button class="pk-button primary is-focus" type="button">Save settings</button></template
+><template data-state="disabled"
+  ><button class="pk-button is-disabled" type="button" disabled>Add</button>
+  <button class="pk-button is-disabled" type="button" disabled>Save settings</button></template
+>

@@ -1,0 +1,68 @@
+<script type="application/json" id="pocket-component">
+  {
+    "name": "Checkbox",
+    "description": "A labelled on/off choice: the gate's Persist and uncapped toggles, and the settings sheet's checkboxes.",
+    "states": ["default", "checked", "hover", "focus", "disabled"]
+  }
+</script>
+<style>
+  .pk-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: calc(var(--space-4) * 2 + var(--space-3));
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .pk-check input {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: calc(var(--space-4) + var(--space-0-5));
+    height: calc(var(--space-4) + var(--space-0-5));
+    margin: 0;
+    padding: 0;
+    border: var(--space-0-5) solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-surface);
+    color: var(--color-accent-ink);
+    cursor: pointer;
+    transition: border-color var(--motion-duration-hover) ease, background-color var(--motion-duration-hover) ease;
+  }
+  .pk-check input::before {
+    content: "";
+    width: var(--space-1);
+    height: var(--space-2);
+    margin-top: calc(var(--space-0-5) * -1);
+    border: solid currentColor;
+    border-width: 0 var(--space-0-5) var(--space-0-5) 0;
+    transform: rotate(45deg);
+    opacity: 0;
+  }
+  .pk-check input:checked, .pk-check input.is-checked {
+    border-color: var(--color-accent-default);
+    background: var(--color-accent-default);
+  }
+  .pk-check input:checked::before, .pk-check input.is-checked::before { opacity: 1; }
+  .pk-check:hover input:not(:disabled):not(:checked), .pk-check.is-hover input:not(:checked) { border-color: var(--color-accent-default); }
+  .pk-check input:focus-visible, .pk-check input.is-focus {
+    outline: calc(var(--space-1) / 2) solid var(--color-accent-default);
+    outline-offset: var(--space-0-5);
+  }
+  .pk-check input:disabled, .pk-check input.is-disabled {
+    border-color: var(--color-border-default);
+    background: var(--color-bg-base);
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .pk-check input:disabled:checked { border-color: var(--color-accent-default); background: var(--color-accent-default); }
+  .pk-check.is-disabled { color: var(--color-text-muted); cursor: not-allowed; }
+</style>
+<template data-state="default"><label class="pk-check"><input type="checkbox"><span>Persist</span></label></template>
+<template data-state="checked"><label class="pk-check"><input type="checkbox" checked><span>Persist</span></label></template>
+<template data-state="hover"><label class="pk-check is-hover"><input type="checkbox"><span>Persist</span></label></template>
+<template data-state="focus"><label class="pk-check"><input class="is-focus" type="checkbox"><span>Persist</span></label></template>
+<template data-state="disabled"><label class="pk-check is-disabled"><input class="is-disabled" type="checkbox" checked disabled><span>Uncapped</span></label></template>

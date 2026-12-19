@@ -1,0 +1,38 @@
+<script type="application/json" id="pocket-component">
+  {
+    "name": "Progress",
+    "description": "The task bar: a track filled in success green, with the percent and the done/total count beside it.",
+    "states": ["zero", "partial", "full"]
+  }
+</script>
+<style>
+  .pk-progress { display: flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: calc(var(--space-4) * 18); }
+  .pk-progress .track {
+    flex: 1;
+    display: block;
+    height: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-border-default);
+    overflow: hidden;
+  }
+  .pk-progress .fill { display: block; height: 100%; background: var(--color-status-success); }
+  .pk-progress .meta { color: var(--color-text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pk-progress .fill.is-zero { width: 0%; }
+  .pk-progress .fill.is-partial { width: 40%; }
+  .pk-progress .fill.is-full { width: 100%; }
+</style>
+<template data-state="zero"
+  ><div class="pk-progress">
+    <span class="track" aria-hidden="true"><span class="fill is-zero"></span></span>
+    <span class="meta">0%</span><span class="meta">0/5</span>
+  </div></template>
+<template data-state="partial"
+  ><div class="pk-progress">
+    <span class="track" aria-hidden="true"><span class="fill is-partial"></span></span>
+    <span class="meta">40%</span><span class="meta">2/5</span>
+  </div></template>
+<template data-state="full"
+  ><div class="pk-progress">
+    <span class="track" aria-hidden="true"><span class="fill is-full"></span></span>
+    <span class="meta">100%</span><span class="meta">5/5</span>
+  </div></template>

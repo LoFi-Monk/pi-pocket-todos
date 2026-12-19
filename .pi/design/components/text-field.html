@@ -1,0 +1,66 @@
+<script type="application/json" id="pocket-component">
+  { "name": "Text field", "states": ["default", "hover", "focus", "error", "disabled"] }
+</script>
+<style>
+  .pk-field { display: flex; flex-direction: column; gap: var(--space-1); max-width: calc(var(--space-4) * 20); }
+  .pk-field label { font-size: var(--text-xs); color: var(--color-text-muted); }
+  .pk-field input {
+    width: 100%;
+    min-height: calc(var(--space-4) * 2 + var(--space-3));
+    padding: var(--space-2-5) var(--space-3);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    transition: border-color var(--motion-duration-hover) ease;
+  }
+  .pk-field input::placeholder { color: var(--color-text-muted); opacity: 1; }
+  .pk-field input:hover:not(:disabled), .pk-field input.is-hover { border-color: var(--color-border-strong); }
+  .pk-field input:focus-visible, .pk-field input.is-focus {
+    border-color: var(--color-accent-default);
+    outline: calc(var(--space-1) / 2) solid var(--color-accent-default);
+    outline-offset: calc(var(--space-0-5) * -1);
+  }
+  .pk-field input.is-error, .pk-field input[aria-invalid="true"] { border-color: var(--color-status-danger); }
+  .pk-field input.is-error:focus-visible, .pk-field input.is-error.is-focus {
+    outline: calc(var(--space-1) / 2) solid var(--color-status-danger);
+    outline-offset: calc(var(--space-0-5) * -1);
+  }
+  .pk-field .err { margin: 0; color: var(--color-status-danger); font-size: var(--text-xs); }
+  .pk-field .hint { margin: 0; color: var(--color-text-muted); font-size: var(--text-xs); }
+  .pk-field input:disabled { color: var(--color-text-muted); opacity: 0.5; cursor: not-allowed; }
+  @media (pointer: coarse) { .pk-field input { font-size: var(--text-base); } }
+</style>
+<template data-state="default"
+  ><div class="pk-field">
+    <label for="pk-add-default">Add a task</label>
+    <input id="pk-add-default" placeholder="Add a task" />
+    <p class="hint">Up to 200 characters.</p>
+  </div></template
+><template data-state="hover"
+  ><div class="pk-field">
+    <label for="pk-add-hover">Add a task</label>
+    <input id="pk-add-hover" class="is-hover" placeholder="Add a task" />
+    <p class="hint">Up to 200 characters.</p>
+  </div></template
+><template data-state="focus"
+  ><div class="pk-field">
+    <label for="pk-add-focus">Add a task</label>
+    <input id="pk-add-focus" class="is-focus" value="Check the panel at 390 px" />
+    <p class="hint">Up to 200 characters.</p>
+  </div></template
+><template data-state="error"
+  ><div class="pk-field">
+    <label for="pk-add-error">Add a task</label>
+    <input id="pk-add-error" class="is-error" value="" aria-invalid="true" />
+    <p class="err">Pi changed this list - showing its current state</p>
+  </div></template
+><template data-state="disabled"
+  ><div class="pk-field">
+    <label for="pk-add-disabled">Add a task</label>
+    <input id="pk-add-disabled" value="Check the panel at 390 px" disabled />
+    <p class="hint">Open a session to add tasks.</p>
+  </div></template
+>

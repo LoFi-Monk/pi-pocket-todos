@@ -1,0 +1,24 @@
+<script type="application/json" id="pocket-component">
+  {
+    "name": "Setting row",
+    "description": "One row of the settings sheet: the setting's name and hint on the left, its control on the right. Reuses the Checkbox and Number field specimens.",
+    "states": ["toggle", "number"]
+  }
+</script>
+<style>
+  .pk-setting { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); max-width: calc(var(--space-4) * 24); }
+  .pk-setting .info { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
+  .pk-setting .name { color: var(--color-text-primary); font-size: var(--text-sm); }
+  .pk-setting .hint { color: var(--color-text-muted); font-size: var(--text-xs); }
+  .pk-setting .pk-number-field { gap: 0; }
+</style>
+<template data-state="toggle"
+  ><div class="pk-setting">
+    <span class="info"><span class="name">Persist</span><span class="hint">Show the gate and let it continue a run.</span></span>
+    <label class="pk-check"><input type="checkbox" checked aria-label="Persist"></label>
+  </div></template>
+<template data-state="number"
+  ><div class="pk-setting">
+    <span class="info"><span class="name">Default cap</span><span class="hint">What a gate run starts with, before its own cap changes it.</span></span>
+    <div class="pk-number-field"><input type="number" min="1" max="50" value="5" aria-label="Default cap"></div>
+  </div></template>
