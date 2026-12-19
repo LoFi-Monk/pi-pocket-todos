@@ -12,3 +12,6 @@ screenshots/
 
 # The board's data folder, written by the board tool and ignored by git.
 board/
+
+# The design system: written by the design tools, not by hand; prettier does not read it.
+.pi/
