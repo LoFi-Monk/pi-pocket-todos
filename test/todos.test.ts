@@ -131,6 +131,17 @@ group("describe", () => {
         ];
         assert.equal(describe(items), "3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three");
     });
+
+    it("shows the done tasks first, and keeps the stored order inside each group", () => {
+        const items: Task[] = [
+            { text: "one", status: "pending" },
+            { text: "two", status: "done" },
+            { text: "three", status: "active" },
+            { text: "four", status: "done" },
+        ];
+        // The done group keeps two before four, and the rest keeps one before three.
+        assert.equal(describe(items), "4 tasks, 2 done:\n[x] two\n[x] four\n[ ] one\n[>] three");
+    });
 });
 
 group("the todo_write tool", () => {
@@ -183,6 +194,37 @@ group("the todo_write tool", () => {
         assert.equal(sent.length, sentBefore);
     });
 
+    it("settles after one revision bump when the display-order list is written back", async () => {
+        const { extension, lists, sent, request } = fakeWeb();
+        const stored: Task[] = [
+            { text: "later", status: "pending" },
+            { text: "earlier", status: "done" },
+        ];
+        // The section shows the done task first, so this is the list Pi reads and types back.
+        const displayed: Task[] = [
+            { text: "earlier", status: "done" },
+            { text: "later", status: "pending" },
+        ];
+        lists.set(7, { items: stored, rev: 0 });
+        assert.equal(describe(stored), describe(displayed));
+
+        const write = async (rev: number) =>
+            (await toolOf(extension).execute(
+                { tasks: displayed, rev },
+                { conversationId: id(7), commit: request(7).commit } as never,
+                {} as never,
+            )) as { details: { rev: number } };
+
+        // The write changes the stored order once, so the revision moves once: 0 -> 1.
+        assert.equal((await write(0)).details.rev, 1);
+        const text = describe(lists.get(7)!.items);
+        const sentBefore = sent.length;
+        // The same display-order list again is the stored one: no write, no new revision, the same text.
+        assert.equal((await write(1)).details.rev, 1);
+        assert.equal(sent.length, sentBefore);
+        assert.equal(describe(lists.get(7)!.items), text);
+    });
+
     it("a stale write after a panel edit is refused, and the panel's list survives", async () => {
         const { extension, routes, request } = fakeWeb();
         const edited: Task[] = [{ text: "from the panel", status: "pending" }];
@@ -217,10 +259,19 @@ group("the todos section", () => {
     const sectionOf = (extension: ReturnType<typeof fakeWeb>["extension"]) =>
         extension.sections!.find((each) => each.key === "todos")!;
 
-    // The guide and the revision line as the section gives them, verbatim: the rule for every request, then the
-    // list, then the number that Pi passes to the next write.
-    const GUIDE =
-        "Current session task list. This section refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and `todo_write` result. Use the list as the plan for multi-step work; the person's latest message decides what to do now. Use `todo_write` proactively when work has 3 or more distinct steps, when the person gives several tasks, or when they ask for a plan or todo list. When in doubt, use it. Write the whole list before the first step, and revise it when the plan changes. Call todo_write only when the list changes. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
+    // The guide and the revision line as the section gives them, verbatim: the rules for every request, the
+    // heading, the list, then the number that Pi passes to the next write.
+    const GUIDE = `Current session task list. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
+
+- Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. **When in doubt, use it.**
+- Skip for single steps or lists requested in your answer.
+- The person's latest message decides what to do now.
+- Write the full list before step 1; call \`todo_write\` only when the list or plan changes.
+- Work in order by default; keep one task active at a time; mark the task you are on active, and mark it done as soon as it is finished.
+- If blocked, move to the next unblocked task or update the list.
+- Before you call work done, run the check that covers it, and only then mark the task \`done\`.`;
+    const PERSIST_ON =
+        "**Persist is on:** You will automatically continue until all tasks are done, so keep working and mark each task done as it finishes. Only pause if blocked; the user can stop anytime with Stop loop.";
     const revision = (rev: number) => `Current revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.`;
 
     // The section's input as Pi Pocket gives it, and what it asked the document reader for. Each read answers
@@ -258,32 +309,42 @@ group("the todos section", () => {
         return { text, calls, context };
     };
 
-    it("gives the guide line and the revision when the list is empty", async () => {
+    it("gives the guide, the heading and the empty line when the list is empty", async () => {
         const { text } = await render();
 
-        // The full text, pinned: the guide, no marker lines, and the revision that Pi passes.
-        assert.equal(text, `${GUIDE}\n\n${revision(0)}`);
+        // The full text, pinned: the guide, the heading, the empty line, and the revision that Pi passes.
+        assert.equal(text, `${GUIDE}\n\n# TODOS\nThe list is empty.\n\n${revision(0)}`);
     });
 
-    it("holds the precedence rule, the 3+ steps rule, and the short revision line", async () => {
+    it("adds the Persist line after the revision line while the gate is on", async () => {
+        const { text } = await render(new Map(), 7, {}, { on: true, cap: 5, uncapped: false });
+
+        assert.equal(text, `${GUIDE}\n\n# TODOS\nThe list is empty.\n\n${revision(0)}\n\n${PERSIST_ON}`);
+    });
+
+    it("holds the precedence rule, the bullets, and the short revision line", async () => {
         const { text } = await render();
 
         // The live list and the latest chat win over earlier lists, answers and tool results.
-        assert.ok(text!.startsWith("Current session task list. This section refreshes before every request."));
+        assert.ok(text!.startsWith("Current session task list. Refreshes before every request."));
         assert.match(text!, /supersede every earlier task list, answer, and `todo_write` result/);
-        assert.match(text!, /the person's latest message decides what to do now/);
+        assert.match(text!, /The person's latest message decides what to do now/);
         // The trigger is proactive: 3+ distinct steps, several tasks, or a plan or todo list; on doubt, use it.
-        assert.match(text!, /proactively/);
-        assert.match(text!, /3 or more distinct steps/);
+        assert.match(text!, /Use proactively/);
+        assert.match(text!, /3\+ distinct steps/);
         assert.match(text!, /When in doubt, use it/);
-        assert.match(text!, /Write the whole list/);
-        assert.match(text!, /revise it when the plan changes/);
-        assert.match(text!, /only when the list changes/);
-        // The trigger to execute stays: the list is worked in order, and a test comes before any fence.
-        assert.match(text!, /Work the list in order, mark the task you are on active/);
+        assert.match(text!, /Skip for single steps/);
+        assert.match(text!, /Write the full list before step 1/);
+        assert.match(text!, /only when the list or plan changes/);
+        // One task runs at a time, in order, and a blocked task has a named next move.
+        assert.match(text!, /Work in order by default; keep one task active at a time/);
         assert.match(text!, /mark it done as soon as it is finished/);
-        assert.match(text!, /Test before any fence\./);
-        // The short revision line closes the text.
+        assert.match(text!, /If blocked, move to the next unblocked task/);
+        // The check comes before the claim that the work is done.
+        assert.match(text!, /Before you call work done, run the check that covers it/);
+        assert.match(text!, /only then mark the task `done`/);
+        // The heading separates the rules from the list, and the revision line closes the text.
+        assert.match(text!, /\n# TODOS\n/);
         assert.match(text!, /Current revision: 0\. Pass this number as `rev` to `todo_write`\.$/);
     });
 
@@ -306,7 +367,10 @@ group("the todos section", () => {
 
         const first = await render(lists, 7, context);
 
-        assert.equal(first.text, `${GUIDE}\n\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\n${revision(0)}`);
+        assert.equal(
+            first.text,
+            `${GUIDE}\n\n# TODOS\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\n${revision(0)}`,
+        );
         // It reads this module's documents, for the session that asks, with the context of the request.
         assert.equal(first.calls.length, 3);
         assert.deepEqual(
@@ -338,11 +402,8 @@ group("the todos section", () => {
         const off = await render(lists, 7, {}, { on: false, cap: 5, uncapped: false });
         const on = await render(lists, 7, {}, { on: true, cap: 5, uncapped: false });
 
-        assert.equal(off.text, `${GUIDE}\n\n1 task, 0 done:\n[>] one\n\n${revision(2)}`);
-        assert.equal(
-            on.text,
-            `${off.text}\n\nPersist is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.`,
-        );
+        assert.equal(off.text, `${GUIDE}\n\n# TODOS\n1 task, 0 done:\n[>] one\n\n${revision(2)}`);
+        assert.equal(on.text, `${off.text}\n\n${PERSIST_ON}`);
     });
 
     it("gives no gate line while the gate feature is off, even with the gate on", async () => {
@@ -360,7 +421,7 @@ group("the todos section", () => {
             },
         );
 
-        assert.equal(off.text, `${GUIDE}\n\n${revision(0)}`);
+        assert.equal(off.text, `${GUIDE}\n\n# TODOS\nThe list is empty.\n\n${revision(0)}`);
     });
 });
 

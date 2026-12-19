@@ -14,29 +14,38 @@ import { SettingsDoc, settingsOf } from "./settings.ts";
 
 /**
  * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
+ * One rule per bullet: a weaker model follows short lines better than the paragraph this replaces (ADR 0005).
  */
-const GUIDE =
-    "Current session task list. This section refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and `todo_write` result. Use the list as the plan for multi-step work; the person's latest message decides what to do now. Use `todo_write` proactively when work has 3 or more distinct steps, when the person gives several tasks, or when they ask for a plan or todo list. When in doubt, use it. Write the whole list before the first step, and revise it when the plan changes. Call todo_write only when the list changes. Work the list in order, mark the task you are on active, and mark it done as soon as it is finished. Test before any fence. Do not use it for a single step, or for a list that the person asked you to write in your answer.";
+const GUIDE = `Current session task list. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
+
+- Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. **When in doubt, use it.**
+- Skip for single steps or lists requested in your answer.
+- The person's latest message decides what to do now.
+- Write the full list before step 1; call \`todo_write\` only when the list or plan changes.
+- Work in order by default; keep one task active at a time; mark the task you are on active, and mark it done as soon as it is finished.
+- If blocked, move to the next unblocked task or update the list.
+- Before you call work done, run the check that covers it, and only then mark the task \`done\`.`;
 
 /**
  * What Pi reads while the gate is on: that its next answer may not be its last, and that the list ends the loop.
  * It holds no number, so changing the cap does not change the text.
  */
-const GATE_ON =
-    "Persist is on: after your answer you are sent on while tasks remain, so mark each finished task done. A person can stop it with Stop loop.";
+const PERSIST_ON =
+    "**Persist is on:** You will automatically continue until all tasks are done, so keep working and mark each task done as it finishes. Only pause if blocked; the user can stop anytime with Stop loop.";
 
 /**
- * The section's text for a list: the guide always, then the list when it has tasks, the revision, and the gate's
- * line when it is on. It is a function of the stored documents alone - no clock, counter, or random order - so the
- * provider's cache holds while they are unchanged.
+ * The section's text for a list: the guide always, then the heading and the list (or that it is empty), the
+ * revision, and the gate's line when it is on. It is a function of the stored documents alone - no clock,
+ * counter, or random order - so the provider's cache holds while they are unchanged.
  */
 function sectionText(items: Task[], rev: number, gate: GateState, gateFeature: boolean): string {
-    const list = items.length === 0 ? "" : `\n\n${describe(items)}`;
+    // An empty list says so under the heading, so it does not read as if the list were lost (ADR 0005).
+    const list = items.length === 0 ? "The list is empty." : describe(items);
     // A gate line while the feature is off would promise a continuation that the hook does not make.
-    const gateLine = gateFeature && gate.on ? `\n\n${GATE_ON}` : "";
+    const gateLine = gateFeature && gate.on ? `\n\n${PERSIST_ON}` : "";
 
     // The revision rides with the text, so Pi can pass it to todo_write. A write with another one is refused.
-    return `${GUIDE}${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.${gateLine}`;
+    return `${GUIDE}\n\n# TODOS\n${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.${gateLine}`;
 }
 
 /** Tell the open tabs of a session what its list is now, with the revision that their next write must carry. */
