@@ -91,97 +91,176 @@
       "bg": {
         "base": {
           "$type": "color",
-          "$value": "#ffffff",
+          "$value": "{color.palette.neutral.0}",
           "$description": "Panel and page ground (theme --bg)"
         },
         "surface": {
           "$type": "color",
-          "$value": "#f4f4f4",
+          "$value": "{color.palette.neutral.50}",
           "$description": "Card, chip and hover surface (theme --card)"
         }
       },
       "text": {
         "primary": {
           "$type": "color",
-          "$value": "#222222",
+          "$value": "{color.palette.neutral.900}",
           "$description": "Primary text (theme --text)"
         },
         "muted": {
           "$type": "color",
-          "$value": "#666666",
+          "$value": "{color.palette.neutral.600}",
           "$description": "Secondary text and quiet controls (theme --muted)"
         }
       },
       "border": {
         "default": {
           "$type": "color",
-          "$value": "#dddddd",
+          "$value": "{color.palette.neutral.200}",
           "$description": "Lines, tracks and dividers (theme --line)"
         },
         "strong": {
           "$type": "color",
-          "$value": "#bbbbbb",
+          "$value": "{color.palette.neutral.300}",
           "$description": "Circle borders and struck text (theme --line-strong)"
         }
       },
       "accent": {
         "default": {
           "$type": "color",
-          "$value": "#3366cc",
+          "$value": "{color.palette.blue}",
           "$description": "Active step, ring and badge fill (theme --accent)"
         },
         "ink": {
           "$type": "color",
-          "$value": "#ffffff",
+          "$value": "{color.palette.neutral.0}",
           "$description": "Text and check on an accent or success fill (theme --bg)"
         },
         "soft": {
           "$type": "color",
-          "$value": "#3366cc24",
+          "$value": "{color.palette.blue-soft}",
           "$description": "Soft accent fill for an open tool (theme --accent-soft, 14%)"
         }
       },
       "status": {
         "success": {
           "$type": "color",
-          "$value": "#1e7c6c",
+          "$value": "{color.palette.green}",
           "$description": "Done circle and progress fill (theme --ok, darkened from #228877 so the check glyph holds 4.5:1 on the circle)"
         },
         "warning": {
           "$type": "color",
-          "$value": "#8a5f00",
+          "$value": "{color.palette.amber}",
           "$description": "Uncapped flag (theme --warn, darkened to hold 4.5:1 on light grounds)"
         },
         "danger": {
           "$type": "color",
-          "$value": "#cc3333",
+          "$value": "{color.palette.red}",
           "$description": "Errors, refused writes and delete hover (theme --err)"
         }
       },
       "spark": {
         "default": {
           "$type": "color",
-          "$value": "#ad8ee6",
+          "$value": "{color.palette.violet}",
           "$description": "The spinner's second colour (theme --spark)"
         }
       },
       "overlay": {
         "scrim": {
           "$type": "color",
-          "$value": "#2222228c",
+          "$value": "{color.palette.scrim}",
           "$description": "The dim behind a sheet (theme --scrim, 55% of the desk)"
         }
       },
       "timeline": {
         "connector": {
           "$type": "color",
-          "$value": "#dddddd",
+          "$value": "{color.palette.connector}",
           "$description": "Dotted path between task rows; quiet in light, lifted in dark (2.6:1) to read on the ink ground"
         },
         "ring": {
           "$type": "color",
-          "$value": "#8c8c94",
+          "$value": "{color.palette.neutral.500}",
           "$description": "Pending task circle border; 3.0:1 or more on panel and card grounds in light"
+        }
+      },
+      "palette": {
+        "neutral": {
+          "0": {
+            "$type": "color",
+            "$value": "#ffffff",
+            "$description": "The page ground; also the ink that reads on an accent or success fill"
+          },
+          "50": {
+            "$type": "color",
+            "$value": "#f4f4f4",
+            "$description": "A raised surface over the ground"
+          },
+          "200": {
+            "$type": "color",
+            "$value": "#dddddd",
+            "$description": "The quiet line: borders, tracks, dividers"
+          },
+          "300": {
+            "$type": "color",
+            "$value": "#bbbbbb",
+            "$description": "A line that must hold on a busy ground"
+          },
+          "500": {
+            "$type": "color",
+            "$value": "#8c8c94",
+            "$description": "The pending circle's ring: 3:1 on the panel in both modes"
+          },
+          "600": {
+            "$type": "color",
+            "$value": "#666666",
+            "$description": "Quiet text and quiet controls"
+          },
+          "900": {
+            "$type": "color",
+            "$value": "#222222",
+            "$description": "Primary text"
+          }
+        },
+        "blue": {
+          "$type": "color",
+          "$value": "#3366cc",
+          "$description": "The accent: what is current or open"
+        },
+        "blue-soft": {
+          "$type": "color",
+          "$value": "#3366cc24",
+          "$description": "The accent at 14%, behind an open tool"
+        },
+        "green": {
+          "$type": "color",
+          "$value": "#1e7c6c",
+          "$description": "Success: a done task and the progress fill"
+        },
+        "amber": {
+          "$type": "color",
+          "$value": "#8a5f00",
+          "$description": "Warning: the uncapped flag"
+        },
+        "red": {
+          "$type": "color",
+          "$value": "#cc3333",
+          "$description": "Danger: an error or a refused write"
+        },
+        "violet": {
+          "$type": "color",
+          "$value": "#ad8ee6",
+          "$description": "The spinner's second colour"
+        },
+        "connector": {
+          "$type": "color",
+          "$value": "#dddddd",
+          "$description": "The dotted path between task rows; it has its own slot because it lifts in dark while the line sinks"
+        },
+        "scrim": {
+          "$type": "color",
+          "$value": "#2222228c",
+          "$description": "The dim behind a sheet, 55%"
         }
       }
     }
@@ -278,97 +357,176 @@
       "bg": {
         "base": {
           "$type": "color",
-          "$value": "#1a1b26",
+          "$value": "{color.palette.neutral.0}",
           "$description": "Panel and page ground (theme --bg)"
         },
         "surface": {
           "$type": "color",
-          "$value": "#20212d",
+          "$value": "{color.palette.neutral.50}",
           "$description": "Card, chip and hover surface (theme --card)"
         }
       },
       "text": {
         "primary": {
           "$type": "color",
-          "$value": "#c0caf5",
+          "$value": "{color.palette.neutral.900}",
           "$description": "Primary text (theme --text)"
         },
         "muted": {
           "$type": "color",
-          "$value": "#8389a8",
+          "$value": "{color.palette.neutral.600}",
           "$description": "Secondary text and quiet controls (theme --muted)"
         }
       },
       "border": {
         "default": {
           "$type": "color",
-          "$value": "#2d2e3d",
+          "$value": "{color.palette.neutral.200}",
           "$description": "Lines, tracks and dividers (theme --line)"
         },
         "strong": {
           "$type": "color",
-          "$value": "#3f4254",
+          "$value": "{color.palette.neutral.300}",
           "$description": "Circle borders and struck text (theme --line-strong)"
         }
       },
       "accent": {
         "default": {
           "$type": "color",
-          "$value": "#7aa2f7",
+          "$value": "{color.palette.blue}",
           "$description": "Active step, ring and badge fill (theme --accent)"
         },
         "ink": {
           "$type": "color",
-          "$value": "#1a1b26",
+          "$value": "{color.palette.neutral.0}",
           "$description": "Text and check on an accent or success fill (theme --bg)"
         },
         "soft": {
           "$type": "color",
-          "$value": "#7aa2f724",
+          "$value": "{color.palette.blue-soft}",
           "$description": "Soft accent fill for an open tool (theme --accent-soft, 14%)"
         }
       },
       "status": {
         "success": {
           "$type": "color",
-          "$value": "#9ece6a",
+          "$value": "{color.palette.green}",
           "$description": "Done circle and progress fill (theme --ok, darkened from #228877 so the check glyph holds 4.5:1 on the circle)"
         },
         "warning": {
           "$type": "color",
-          "$value": "#e0af68",
+          "$value": "{color.palette.amber}",
           "$description": "Uncapped flag (theme --warn, darkened to hold 4.5:1 on light grounds)"
         },
         "danger": {
           "$type": "color",
-          "$value": "#f7768e",
+          "$value": "{color.palette.red}",
           "$description": "Errors, refused writes and delete hover (theme --err)"
         }
       },
       "spark": {
         "default": {
           "$type": "color",
-          "$value": "#ad8ee6",
+          "$value": "{color.palette.violet}",
           "$description": "The spinner's second colour (theme --spark)"
         }
       },
       "overlay": {
         "scrim": {
           "$type": "color",
-          "$value": "#0e0e148c",
+          "$value": "{color.palette.scrim}",
           "$description": "The dim behind a sheet (theme --scrim, 55% of the desk)"
         }
       },
       "timeline": {
         "connector": {
           "$type": "color",
-          "$value": "#565b80",
+          "$value": "{color.palette.connector}",
           "$description": "Dotted path between task rows; quiet in light, lifted in dark (2.6:1) to read on the ink ground"
         },
         "ring": {
           "$type": "color",
-          "$value": "#757b9e",
+          "$value": "{color.palette.neutral.500}",
           "$description": "Pending task circle border; 3.0:1 or more on panel and card grounds in light"
+        }
+      },
+      "palette": {
+        "neutral": {
+          "0": {
+            "$type": "color",
+            "$value": "#1a1b26",
+            "$description": "The page ground; also the ink that reads on an accent or success fill"
+          },
+          "50": {
+            "$type": "color",
+            "$value": "#20212d",
+            "$description": "A raised surface over the ground"
+          },
+          "200": {
+            "$type": "color",
+            "$value": "#2d2e3d",
+            "$description": "The quiet line: borders, tracks, dividers"
+          },
+          "300": {
+            "$type": "color",
+            "$value": "#3f4254",
+            "$description": "A line that must hold on a busy ground"
+          },
+          "500": {
+            "$type": "color",
+            "$value": "#757b9e",
+            "$description": "The pending circle's ring: 3:1 on the panel in both modes"
+          },
+          "600": {
+            "$type": "color",
+            "$value": "#8389a8",
+            "$description": "Quiet text and quiet controls"
+          },
+          "900": {
+            "$type": "color",
+            "$value": "#c0caf5",
+            "$description": "Primary text"
+          }
+        },
+        "blue": {
+          "$type": "color",
+          "$value": "#7aa2f7",
+          "$description": "The accent: what is current or open"
+        },
+        "blue-soft": {
+          "$type": "color",
+          "$value": "#7aa2f724",
+          "$description": "The accent at 14%, behind an open tool"
+        },
+        "green": {
+          "$type": "color",
+          "$value": "#9ece6a",
+          "$description": "Success: a done task and the progress fill"
+        },
+        "amber": {
+          "$type": "color",
+          "$value": "#e0af68",
+          "$description": "Warning: the uncapped flag"
+        },
+        "red": {
+          "$type": "color",
+          "$value": "#f7768e",
+          "$description": "Danger: an error or a refused write"
+        },
+        "violet": {
+          "$type": "color",
+          "$value": "#ad8ee6",
+          "$description": "The spinner's second colour"
+        },
+        "connector": {
+          "$type": "color",
+          "$value": "#565b80",
+          "$description": "The dotted path between task rows; it has its own slot because it lifts in dark while the line sinks"
+        },
+        "scrim": {
+          "$type": "color",
+          "$value": "#0e0e148c",
+          "$description": "The dim behind a sheet, 55%"
         }
       }
     }

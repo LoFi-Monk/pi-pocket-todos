@@ -34,8 +34,24 @@
     --motion-duration-hover: 140ms;
     --motion-duration-spin: 800ms; /* One full turn of the app's Spinner (the quadrant), as the test page s… */
 
-    /* color.timeline */
-    --color-timeline-connector: #dddddd; /* Dotted path between task rows; quiet in light, lifted in dark (2.6:1)… */
+    /* color.palette.neutral */
+    --color-palette-neutral-0: #ffffff; /* The page ground; also the ink that reads on an accent or success fill */
+    --color-palette-neutral-50: #f4f4f4; /* A raised surface over the ground */
+    --color-palette-neutral-200: #dddddd; /* The quiet line: borders, tracks, dividers */
+    --color-palette-neutral-300: #bbbbbb; /* A line that must hold on a busy ground */
+    --color-palette-neutral-500: #8c8c94; /* The pending circle's ring: 3:1 on the panel in both modes */
+    --color-palette-neutral-600: #666666; /* Quiet text and quiet controls */
+    --color-palette-neutral-900: #222222; /* Primary text */
+
+    /* color.palette */
+    --color-palette-blue: #3366cc; /* The accent: what is current or open */
+    --color-palette-blue-soft: #3366cc24; /* The accent at 14%, behind an open tool */
+    --color-palette-green: #1e7c6c; /* Success: a done task and the progress fill */
+    --color-palette-amber: #8a5f00; /* Warning: the uncapped flag */
+    --color-palette-red: #cc3333; /* Danger: an error or a refused write */
+    --color-palette-violet: #ad8ee6; /* The spinner's second colour */
+    --color-palette-connector: #dddddd; /* The dotted path between task rows; it has its own slot because it lif… */
+    --color-palette-scrim: #2222228c; /* The dim behind a sheet, 55% */
 
     /* === Semantic roles === */
 
@@ -45,35 +61,36 @@
     --text-base: 16px;
 
     /* color.bg */
-    --color-bg-base: #ffffff; /* Panel and page ground (theme --bg) */
-    --color-bg-surface: #f4f4f4; /* Card, chip and hover surface (theme --card) */
+    --color-bg-base: var(--color-palette-neutral-0); /* Panel and page ground (theme --bg) */
+    --color-bg-surface: var(--color-palette-neutral-50); /* Card, chip and hover surface (theme --card) */
 
     /* color.text */
-    --color-text-primary: #222222; /* Primary text (theme --text) */
-    --color-text-muted: #666666; /* Secondary text and quiet controls (theme --muted) */
+    --color-text-primary: var(--color-palette-neutral-900); /* Primary text (theme --text) */
+    --color-text-muted: var(--color-palette-neutral-600); /* Secondary text and quiet controls (theme --muted) */
 
     /* color.border */
-    --color-border-default: #dddddd; /* Lines, tracks and dividers (theme --line) */
-    --color-border-strong: #bbbbbb; /* Circle borders and struck text (theme --line-strong) */
+    --color-border-default: var(--color-palette-neutral-200); /* Lines, tracks and dividers (theme --line) */
+    --color-border-strong: var(--color-palette-neutral-300); /* Circle borders and struck text (theme --line-strong) */
 
     /* color.accent */
-    --color-accent-default: #3366cc; /* Active step, ring and badge fill (theme --accent) */
-    --color-accent-ink: #ffffff; /* Text and check on an accent or success fill (theme --bg) */
-    --color-accent-soft: #3366cc24; /* Soft accent fill for an open tool (theme --accent-soft, 14%) */
+    --color-accent-default: var(--color-palette-blue); /* Active step, ring and badge fill (theme --accent) */
+    --color-accent-ink: var(--color-palette-neutral-0); /* Text and check on an accent or success fill (theme --bg) */
+    --color-accent-soft: var(--color-palette-blue-soft); /* Soft accent fill for an open tool (theme --accent-soft, 14%) */
 
     /* color.status */
-    --color-status-success: #1e7c6c; /* Done circle and progress fill (theme --ok, darkened from #228877 so t… */
-    --color-status-warning: #8a5f00; /* Uncapped flag (theme --warn, darkened to hold 4.5:1 on light grounds) */
-    --color-status-danger: #cc3333; /* Errors, refused writes and delete hover (theme --err) */
+    --color-status-success: var(--color-palette-green); /* Done circle and progress fill (theme --ok, darkened from #228877 so t… */
+    --color-status-warning: var(--color-palette-amber); /* Uncapped flag (theme --warn, darkened to hold 4.5:1 on light grounds) */
+    --color-status-danger: var(--color-palette-red); /* Errors, refused writes and delete hover (theme --err) */
 
     /* color.spark */
-    --color-spark-default: #ad8ee6; /* The spinner's second colour (theme --spark) */
+    --color-spark-default: var(--color-palette-violet); /* The spinner's second colour (theme --spark) */
 
     /* color.overlay */
-    --color-overlay-scrim: #2222228c; /* The dim behind a sheet (theme --scrim, 55% of the desk) */
+    --color-overlay-scrim: var(--color-palette-scrim); /* The dim behind a sheet (theme --scrim, 55% of the desk) */
 
     /* color.timeline */
-    --color-timeline-ring: #8c8c94; /* Pending task circle border; 3.0:1 or more on panel and card grounds i… */
+    --color-timeline-connector: var(--color-palette-connector); /* Dotted path between task rows; quiet in light, lifted in dark (2.6:1)… */
+    --color-timeline-ring: var(--color-palette-neutral-500); /* Pending task circle border; 3.0:1 or more on panel and card grounds i… */
 }
 
 /* Mode: dark. Repeats each token that differs from light. */
@@ -82,38 +99,54 @@
 
     /* === Primitives === */
 
-    /* color.timeline */
-    --color-timeline-connector: #565b80;
+    /* color.palette.neutral */
+    --color-palette-neutral-0: #1a1b26;
+    --color-palette-neutral-50: #20212d;
+    --color-palette-neutral-200: #2d2e3d;
+    --color-palette-neutral-300: #3f4254;
+    --color-palette-neutral-500: #757b9e;
+    --color-palette-neutral-600: #8389a8;
+    --color-palette-neutral-900: #c0caf5;
+
+    /* color.palette */
+    --color-palette-blue: #7aa2f7;
+    --color-palette-blue-soft: #7aa2f724;
+    --color-palette-green: #9ece6a;
+    --color-palette-amber: #e0af68;
+    --color-palette-red: #f7768e;
+    --color-palette-connector: #565b80;
+    --color-palette-scrim: #0e0e148c;
 
     /* === Semantic roles === */
 
     /* color.bg */
-    --color-bg-base: #1a1b26;
-    --color-bg-surface: #20212d;
+    --color-bg-base: var(--color-palette-neutral-0);
+    --color-bg-surface: var(--color-palette-neutral-50);
 
     /* color.text */
-    --color-text-primary: #c0caf5;
-    --color-text-muted: #8389a8;
+    --color-text-primary: var(--color-palette-neutral-900);
+    --color-text-muted: var(--color-palette-neutral-600);
 
     /* color.border */
-    --color-border-default: #2d2e3d;
-    --color-border-strong: #3f4254;
+    --color-border-default: var(--color-palette-neutral-200);
+    --color-border-strong: var(--color-palette-neutral-300);
 
     /* color.accent */
-    --color-accent-default: #7aa2f7;
-    --color-accent-ink: #1a1b26;
-    --color-accent-soft: #7aa2f724;
+    --color-accent-default: var(--color-palette-blue);
+    --color-accent-ink: var(--color-palette-neutral-0);
+    --color-accent-soft: var(--color-palette-blue-soft);
 
     /* color.status */
-    --color-status-success: #9ece6a;
-    --color-status-warning: #e0af68;
-    --color-status-danger: #f7768e;
+    --color-status-success: var(--color-palette-green);
+    --color-status-warning: var(--color-palette-amber);
+    --color-status-danger: var(--color-palette-red);
 
     /* color.overlay */
-    --color-overlay-scrim: #0e0e148c;
+    --color-overlay-scrim: var(--color-palette-scrim);
 
     /* color.timeline */
-    --color-timeline-ring: #757b9e;
+    --color-timeline-connector: var(--color-palette-connector);
+    --color-timeline-ring: var(--color-palette-neutral-500);
 }
 
 /* Follow the operating system's dark setting until a data-theme is set. */
@@ -123,37 +156,53 @@
 
         /* === Primitives === */
 
-        /* color.timeline */
-        --color-timeline-connector: #565b80;
+        /* color.palette.neutral */
+        --color-palette-neutral-0: #1a1b26;
+        --color-palette-neutral-50: #20212d;
+        --color-palette-neutral-200: #2d2e3d;
+        --color-palette-neutral-300: #3f4254;
+        --color-palette-neutral-500: #757b9e;
+        --color-palette-neutral-600: #8389a8;
+        --color-palette-neutral-900: #c0caf5;
+
+        /* color.palette */
+        --color-palette-blue: #7aa2f7;
+        --color-palette-blue-soft: #7aa2f724;
+        --color-palette-green: #9ece6a;
+        --color-palette-amber: #e0af68;
+        --color-palette-red: #f7768e;
+        --color-palette-connector: #565b80;
+        --color-palette-scrim: #0e0e148c;
 
         /* === Semantic roles === */
 
         /* color.bg */
-        --color-bg-base: #1a1b26;
-        --color-bg-surface: #20212d;
+        --color-bg-base: var(--color-palette-neutral-0);
+        --color-bg-surface: var(--color-palette-neutral-50);
 
         /* color.text */
-        --color-text-primary: #c0caf5;
-        --color-text-muted: #8389a8;
+        --color-text-primary: var(--color-palette-neutral-900);
+        --color-text-muted: var(--color-palette-neutral-600);
 
         /* color.border */
-        --color-border-default: #2d2e3d;
-        --color-border-strong: #3f4254;
+        --color-border-default: var(--color-palette-neutral-200);
+        --color-border-strong: var(--color-palette-neutral-300);
 
         /* color.accent */
-        --color-accent-default: #7aa2f7;
-        --color-accent-ink: #1a1b26;
-        --color-accent-soft: #7aa2f724;
+        --color-accent-default: var(--color-palette-blue);
+        --color-accent-ink: var(--color-palette-neutral-0);
+        --color-accent-soft: var(--color-palette-blue-soft);
 
         /* color.status */
-        --color-status-success: #9ece6a;
-        --color-status-warning: #e0af68;
-        --color-status-danger: #f7768e;
+        --color-status-success: var(--color-palette-green);
+        --color-status-warning: var(--color-palette-amber);
+        --color-status-danger: var(--color-palette-red);
 
         /* color.overlay */
-        --color-overlay-scrim: #0e0e148c;
+        --color-overlay-scrim: var(--color-palette-scrim);
 
         /* color.timeline */
-        --color-timeline-ring: #757b9e;
+        --color-timeline-connector: var(--color-palette-connector);
+        --color-timeline-ring: var(--color-palette-neutral-500);
     }
 }
