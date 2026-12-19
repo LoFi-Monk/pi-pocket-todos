@@ -16,7 +16,7 @@ import { SettingsDoc, settingsOf } from "./settings.ts";
  * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
  * One rule per bullet: a weaker model follows short lines better than the paragraph this replaces (ADR 0005).
  */
-const GUIDE = `Current session task list. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
+const GUIDE = `Current session task list: create and update it. The person sees it as your working plan. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
 
 - Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. **When in doubt, use it.**
 - Skip for single steps or lists requested in your answer.
@@ -45,7 +45,7 @@ function sectionText(items: Task[], rev: number, gate: GateState, gateFeature: b
     const gateLine = gateFeature && gate.on ? `\n\n${PERSIST_ON}` : "";
 
     // The revision rides with the text, so Pi can pass it to todo_write. A write with another one is refused.
-    return `${GUIDE}\n\n# TODOS\n${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.${gateLine}`;
+    return `${GUIDE}\n\n# TASKS\n${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.${gateLine}`;
 }
 
 /** Tell the open tabs of a session what its list is now, with the revision that their next write must carry. */

@@ -196,8 +196,21 @@ group("the todo_write tool", () => {
         assert.notEqual(tool.annotations?.readOnlyHint, true);
     });
 
-    it("says its description sets the whole list", () => {
-        assert.match(toolOf(fakeWeb().extension).description, /whole list/);
+    it("pins its description and the status field's words", () => {
+        const tool = toolOf(fakeWeb().extension);
+
+        // The approved wording, pinned: a rewording is a decision, not an edit.
+        assert.equal(
+            tool.description,
+            "Create and update this session's task list. The person sees it as your working plan. Set the whole list, in order, each task pending, active, or done; an empty list clears it. Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. When in doubt, use it.",
+        );
+        // `active` is the only status with a meaning to explain: the task that runs now.
+        const status = (
+            tool.parameters as {
+                properties: { tasks: { items: { properties: { status: { description?: string } } } } };
+            }
+        ).properties.tasks.items.properties.status;
+        assert.equal(status.description, "pending, active, or done: active is the task you work on now.");
     });
 
     it("saves the list and returns its new revision", async () => {
@@ -302,7 +315,7 @@ group("the todos section", () => {
 
     // The guide and the revision line as the section gives them, verbatim: the rules for every request, the
     // heading, the list, then the number that Pi passes to the next write.
-    const GUIDE = `Current session task list. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
+    const GUIDE = `Current session task list: create and update it. The person sees it as your working plan. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
 
 - Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. **When in doubt, use it.**
 - Skip for single steps or lists requested in your answer.
@@ -354,20 +367,24 @@ group("the todos section", () => {
         const { text } = await render();
 
         // The full text, pinned: the guide, the heading, the empty line, and the revision that Pi passes.
-        assert.equal(text, `${GUIDE}\n\n# TODOS\nThe list is empty.\n\n${revision(0)}`);
+        assert.equal(text, `${GUIDE}\n\n# TASKS\nThe list is empty.\n\n${revision(0)}`);
     });
 
     it("adds the Persist line after the revision line while the gate is on", async () => {
         const { text } = await render(new Map(), 7, {}, { on: true, cap: 5, uncapped: false });
 
-        assert.equal(text, `${GUIDE}\n\n# TODOS\nThe list is empty.\n\n${revision(0)}\n\n${PERSIST_ON}`);
+        assert.equal(text, `${GUIDE}\n\n# TASKS\nThe list is empty.\n\n${revision(0)}\n\n${PERSIST_ON}`);
     });
 
     it("holds the precedence rule, the bullets, and the short revision line", async () => {
         const { text } = await render();
 
         // The live list and the latest chat win over earlier lists, answers and tool results.
-        assert.ok(text!.startsWith("Current session task list. Refreshes before every request."));
+        assert.ok(
+            text!.startsWith(
+                "Current session task list: create and update it. The person sees it as your working plan. Refreshes before every request.",
+            ),
+        );
         assert.match(text!, /supersede every earlier task list, answer, and `todo_write` result/);
         assert.match(text!, /The person's latest message decides what to do now/);
         // The trigger is proactive: 3+ distinct steps, several tasks, or a plan or todo list; on doubt, use it.
@@ -385,7 +402,7 @@ group("the todos section", () => {
         assert.match(text!, /Before you call work done, run the check that covers it/);
         assert.match(text!, /only then mark the task `done`/);
         // The heading separates the rules from the list, and the revision line closes the text.
-        assert.match(text!, /\n# TODOS\n/);
+        assert.match(text!, /\n# TASKS\n/);
         assert.match(text!, /Current revision: 0\. Pass this number as `rev` to `todo_write`\.$/);
     });
 
@@ -410,7 +427,7 @@ group("the todos section", () => {
 
         assert.equal(
             first.text,
-            `${GUIDE}\n\n# TODOS\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\n${revision(0)}`,
+            `${GUIDE}\n\n# TASKS\n3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three\n\n${revision(0)}`,
         );
         // It reads this module's documents, for the session that asks, with the context of the request.
         assert.equal(first.calls.length, 3);
@@ -443,7 +460,7 @@ group("the todos section", () => {
         const off = await render(lists, 7, {}, { on: false, cap: 5, uncapped: false });
         const on = await render(lists, 7, {}, { on: true, cap: 5, uncapped: false });
 
-        assert.equal(off.text, `${GUIDE}\n\n# TODOS\n1 task, 0 done:\n[>] one\n\n${revision(2)}`);
+        assert.equal(off.text, `${GUIDE}\n\n# TASKS\n1 task, 0 done:\n[>] one\n\n${revision(2)}`);
         assert.equal(on.text, `${off.text}\n\n${PERSIST_ON}`);
     });
 
@@ -463,7 +480,7 @@ group("the todos section", () => {
             },
         );
 
-        assert.equal(off.text, `${GUIDE}\n\n# TODOS\nThe list is empty.\n\n${revision(0)}`);
+        assert.equal(off.text, `${GUIDE}\n\n# TASKS\nThe list is empty.\n\n${revision(0)}`);
     });
 });
 

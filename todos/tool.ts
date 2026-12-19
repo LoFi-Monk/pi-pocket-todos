@@ -17,12 +17,14 @@ export function todoWrite(web: Web) {
     return defineTool({
         name: "todo_write",
         description:
-            "Set this session's task list: the whole list, in order, each task pending, active, or done. An empty list clears it. Use it for work of three steps or more.",
+            "Create and update this session's task list. The person sees it as your working plan. Set the whole list, in order, each task pending, active, or done; an empty list clears it. Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. When in doubt, use it.",
         parameters: Type.Object({
             tasks: Type.Array(
                 Type.Object({
                     text: Type.String({ description: "One task, in a few words" }),
-                    status: Type.Union([Type.Literal("pending"), Type.Literal("active"), Type.Literal("done")]),
+                    status: Type.Union([Type.Literal("pending"), Type.Literal("active"), Type.Literal("done")], {
+                        description: "pending, active, or done: active is the task you work on now.",
+                    }),
                 }),
                 { description: "Every task, in order. It replaces the list." },
             ),
