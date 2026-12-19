@@ -16,7 +16,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 ## The section
 
-- **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the 3+ steps line when the list is empty. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001.
+- **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the proactive-use rules when the list is empty. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001, ADR 0005.
 - **R7.** The section's text stays the same while the list, the gate's on/off, and the gate feature are unchanged, for the provider's cache. `settled`. Check: `the todos section` in `todos.test.ts`.
 
 ## Two writers
@@ -33,7 +33,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R18.** A tool result that plan mode blocked turns the gate off, as Stop loop does. `settled`. Check: `gate.test.ts`.
 - **R19.** New owner input pre-empts a continuation, and the extension does not use `message.sent` to disarm. `settled`. Check: `drops its continuation when new owner input is queued` in `gate.test.ts`.
 - **R20.** Stop loop turns the gate off through its route, and the app's Stop stays the way to abort a run: the extension never calls the internal abort route. `settled`. Check: `todos-ui.test.ts`.
-- **R21.** The section adds one line while the gate is on, with no number from it, so a cap change does not change the text. `settled`. Check: `todos.test.ts`.
+- **R21.** The section adds one line while the gate is on - "**Persist is on:** You will automatically continue until all tasks are done, so keep working and mark each task done as it finishes. Only pause if blocked; the user can stop anytime with Stop loop." - with no number from it, so a cap change does not change the text. `settled`. Check: `todos.test.ts`. See ADR 0005.
 - **R22.** The loop's count and ring reset only when the gate is armed or disarmed, or when no task remains. `settled`. Check: `gate.test.ts`. See ADR 0003.
 
 ## The overview
@@ -54,6 +54,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R38.** The panel's `Clear done` and `Clear unfinished` actions sit on one row under the Add field: `Clear done` shows only while a task is done, and `Clear unfinished` keeps the done tasks and shows only while a task is pending or active. `settled`. Check: `todos-ui.test.ts`.
 - **R39.** `Clear unfinished` writes on the second tap: the first tap changes its label to `Sure? Tap again` and writes nothing, and a changed list puts the label back. `settled`. Check: `todos-ui.test.ts`.
 - **R41.** The task lists say done and unfinished, never completed or incomplete. `settled`. Check: `todos-ui.test.ts`, `overview-ui.test.ts`.
+- **R42.** The displayed list shows the done tasks first, then the rest in stored order, in `describe()`, so the tool's answer and the section agree; an empty list says "The list is empty." under the `# TODOS` heading. `settled`. Check: `describe` and `the todos section` in `todos.test.ts`. See ADR 0005.
 
 ## Settings
 
@@ -70,4 +71,4 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R10.** The extension name `todos`, the routes `GET`/`POST tasks/:conversation`, the panel id `todos`, and the event `todos` stay as they are. `settled`. Check: none yet.
 - **R11.** The panel and the routes are for the owner alone, and a route checks that the session is one the person can see. `settled`. Check: `todos.test.ts`.
 - **R12.** It reads no file, secret, or session content, starts no process, and uses no network. `settled`. Check: none yet.
-- **R13.** The injected text holds the rule that the section refreshes before every request and that the list and its revision supersede every earlier task list, answer, and `todo_write` result, with the person's latest message deciding what to do now, the proactive trigger that uses `todo_write` for 3 or more distinct steps, several tasks, or a plan or todo list, and when in doubt, writes the whole list before the first step and revises it when the plan changes, the instruction to call `todo_write` only when the list changes, the instruction to work the list in order, mark the current task active, mark it done when finished, and test before any fence, and the list with `[ ]`, `[>]`, `[x]`. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001.
+- **R13.** The injected text holds the precedence rule (this list and its revision supersede every earlier task list, answer, and `todo_write` result), the person's latest message deciding what to do now, the proactive trigger with when-in-doubt, the skip cases, the whole-list write and only-on-change rules, work in order with one active at a time, the blocked-task move, running the check before calling work done, and the list with `[ ]`, `[>]`, `[x]`, each as one bullet, with the list under a `# TODOS` heading. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001, ADR 0005.
