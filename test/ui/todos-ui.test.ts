@@ -35,6 +35,21 @@ const PAGE = `<!doctype html>
                 --accent: #3366cc;
                 --spark: #ad8ee6;
             }
+            /* The app's default dark theme (Pocket on Tokyo Night), so a test can read the timeline's marks on the
+               ink ground, where the old --line and --line-strong nearly vanished. */
+            :root[data-mode="dark"] {
+                --bg: #1a1b26;
+                --text: #c0caf5;
+                --muted: #8389a8;
+                --line: #2d2e3d;
+                --line-strong: #3f4254;
+                --card: #20212d;
+                --ok: #9ece6a;
+                --warn: #e0af68;
+                --err: #f7768e;
+                --accent: #7aa2f7;
+                --spark: #ad8ee6;
+            }
             /* The app's inline spinner, as pi-pocket's web/style.css draws it at default motion: this page has no
                app styles, and a screenshot of the running marker must show the spinner the app puts there. */
             .spinner {
@@ -791,14 +806,10 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
         "rgb(34, 136, 119)",
     );
 
-    // The connector runs between steps as a dotted line on the app's --line, and stops at the last one.
+    // The connector runs between steps as a dotted line, and stops at the last one.
     assert.equal(
         await page.evaluate(() => getComputedStyle(document.querySelector(".td-task")!, "::before").borderLeftStyle),
         "dotted",
-    );
-    assert.equal(
-        await page.evaluate(() => getComputedStyle(document.querySelector(".td-task")!, "::before").borderLeftColor),
-        "rgb(221, 221, 221)",
     );
     assert.equal(
         await page.evaluate(() => getComputedStyle(document.querySelector(".td-task:last-child")!, "::before").content),
@@ -851,6 +862,72 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
     await shot("10-timeline-held-read");
 
     assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("keeps the pending ring and the connector legible in the light and the dark theme", async () => {
+    const page: Page = await browser!.newPage();
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    // Each mark's contrast against the panel's ground, read from the browser's own colors: the ring must hold 3:1
+    // or more, and the connector 2.5:1 or more, in both the light test theme and the app's dark default.
+    const ratios = (mode: string) =>
+        page.evaluate((mode) => {
+            document.documentElement.dataset.mode = mode;
+
+            // --bg is a token, so a probe element resolves it to the color the browser computes.
+            const probe = document.createElement("div");
+            probe.style.background = "var(--bg)";
+            document.body.append(probe);
+            const ground = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+
+            // color-mix() serializes as color(srgb r g b) with 0..1 channels; a plain color as rgb() with 0..255.
+            const channels = (color: string) => {
+                const numbers = (color.match(/[\d.]+/g) ?? []).map(Number);
+
+                return color.startsWith("color(")
+                    ? numbers.slice(-3).map((channel) => channel * 255)
+                    : numbers.slice(0, 3);
+            };
+            const luminance = (color: string) => {
+                const [r, g, b] = channels(color).map((channel) => {
+                    const value = channel / 255;
+
+                    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+                });
+
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            };
+            const ratio = (color: string) => {
+                const [high, low] = [luminance(color), luminance(ground)].sort((a, b) => b - a);
+
+                return (high + 0.05) / (low + 0.05);
+            };
+            const style = (selector: string, pseudo?: string) => {
+                const element = document.querySelector(selector)!;
+
+                return pseudo ? getComputedStyle(element, pseudo) : getComputedStyle(element);
+            };
+
+            return {
+                connector: ratio(style(".td-task", "::before").borderLeftColor),
+                ring: ratio(style(".td-check-pending").borderTopColor),
+            };
+        }, mode);
+
+    const light = await ratios("");
+
+    assert.ok(light.ring >= 3, `the pending ring is ${light.ring.toFixed(2)}:1 in light, under 3:1`);
+    assert.ok(light.connector >= 2.5, `the connector is ${light.connector.toFixed(2)}:1 in light, under 2.5:1`);
+
+    const dark = await ratios("dark");
+
+    assert.ok(dark.ring >= 3, `the pending ring is ${dark.ring.toFixed(2)}:1 in dark, under 3:1`);
+    assert.ok(dark.connector >= 2.5, `the connector is ${dark.connector.toFixed(2)}:1 in dark, under 2.5:1`);
 
     await page.close();
 });
