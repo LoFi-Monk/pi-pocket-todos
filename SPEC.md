@@ -18,6 +18,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 - **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the proactive-use rules when the list is empty. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001, ADR 0005.
 - **R7.** The section's text stays the same while the list, the gate's on/off, and the gate feature are unchanged, for the provider's cache. `settled`. Check: `the todos section` in `todos.test.ts`.
+- **R42.** The displayed list shows the done tasks first, then the rest in stored order, in `describe()`, so the tool's answer and the section agree; an empty list says "The list is empty." under the `# TODOS` heading. `settled`. Check: `describe` and `the todos section` in `todos.test.ts`. See ADR 0005.
 
 ## Two writers
 
@@ -54,7 +55,6 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R38.** The panel's `Clear done` and `Clear unfinished` actions sit on one row under the Add field: `Clear done` shows only while a task is done, and `Clear unfinished` keeps the done tasks and shows only while a task is pending or active. `settled`. Check: `todos-ui.test.ts`.
 - **R39.** `Clear unfinished` writes on the second tap: the first tap changes its label to `Sure? Tap again` and writes nothing, and a changed list puts the label back. `settled`. Check: `todos-ui.test.ts`.
 - **R41.** The task lists say done and unfinished, never completed or incomplete. `settled`. Check: `todos-ui.test.ts`, `overview-ui.test.ts`.
-- **R42.** The displayed list shows the done tasks first, then the rest in stored order, in `describe()`, so the tool's answer and the section agree; an empty list says "The list is empty." under the `# TODOS` heading. `settled`. Check: `describe` and `the todos section` in `todos.test.ts`. See ADR 0005.
 
 ## Settings
 
