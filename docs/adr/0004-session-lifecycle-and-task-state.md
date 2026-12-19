@@ -12,7 +12,7 @@ The first version of this ADR required retirement on archive. Research showed th
 
 1. Archiving does **not** retire task documents. The overview hides archived sessions, and unarchiving leaves the previous list and gate state intact.
 2. Permanent session removal is the lifecycle point for task-state retirement. The list and gate documents must be retired in a commit that can re-check the removal state, not in a lifecycle-event listener without a transaction.
-3. Clearing a list does **not** retire its document. The empty document keeps the latest revision as a tombstone, so a stale writer cannot silently restore an old list.
+3. Clearing a list does **not** need to keep a revision tombstone: a cleared or cleaned list may be retired, and a document that is absent reads as a fresh empty list at revision 0, as every session's first write already does. The stale-write refusal of ADR 0002 still guards every write. (Amended 2026-12-18 by ADR 0006: the tombstone's claimed protection was overstated, so the cleanup retires instead of emptying.)
 4. Existing forks keep their own copies of the list. A gate with `fork: "initial"` is not copied, so a fork starts with its gate off.
 5. No startup purge is part of this feature. `retireDoc` detaches the current document; permanent database-row deletion remains separate owner-controlled maintenance.
 
