@@ -1,7 +1,8 @@
 /**
- * Tasks settings: which of the extension's features one session shows, and the cap and uncapped flag that a new gate
- * run starts with. They are this module's own document, never config.json: the owner-only routes below read and
- * write it, and every open tab hears of a change with the `todos-settings` event.
+ * Tasks settings: which of the extension's features one session shows, the cap and uncapped flag that a new gate
+ * run starts with, and how many days an untouched list stays. They are this module's own document, never
+ * config.json: the owner-only routes below read and write it, and every open tab hears of a change with the
+ * `todos-settings` event.
  */
 import { defineDoc } from "@earendil-works/pi-durable";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -9,8 +10,14 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { Web, WebRequest } from "../_pocket.d.ts";
 import { MAX_TASKS } from "./core.ts";
 
-/** What a person can set for one session: the 2 features, and the start of its next gate run. */
-export type Settings = { gate: boolean; overview: boolean; cap: number; uncapped: boolean };
+/** What a person can set for one session: the 2 features, the start of its next gate run, and the cleanup age. */
+export type Settings = {
+    gate: boolean;
+    overview: boolean;
+    cap: number;
+    uncapped: boolean;
+    cleanDays: number;
+};
 
 /**
  * The cap a new gate run takes when the person sets no other: 5, as the gate started before the settings existed.
@@ -18,8 +25,20 @@ export type Settings = { gate: boolean; overview: boolean; cap: number; uncapped
  */
 export const DEFAULT_CAP = 5;
 
-/** Every feature on, cap 5, capped: what a session has before anyone changes anything. */
-export const DEFAULT_SETTINGS: Settings = { gate: true, overview: true, cap: DEFAULT_CAP, uncapped: false };
+/** How old an untouched list is before the sweep retires it, in days, unless the person sets another. */
+export const DEFAULT_CLEAN_DAYS = 7;
+
+/** The most days the cleanup can be set to: a year. 0 is its own case, never. */
+export const MAX_CLEAN_DAYS = 365;
+
+/** Every feature on, cap 5, capped, cleanup after 7 days: what a session has before anyone changes anything. */
+export const DEFAULT_SETTINGS: Settings = {
+    gate: true,
+    overview: true,
+    cap: DEFAULT_CAP,
+    uncapped: false,
+    cleanDays: DEFAULT_CLEAN_DAYS,
+};
 
 /**
  * One session's settings, in their own document: the list and the gate keep their shapes.
@@ -47,15 +66,23 @@ export function settingsOf(stored: Partial<Settings> | undefined): Settings {
         overview: typeof stored?.overview === "boolean" ? stored.overview : DEFAULT_SETTINGS.overview,
         cap: typeof stored?.cap === "number" ? stored.cap : DEFAULT_SETTINGS.cap,
         uncapped: typeof stored?.uncapped === "boolean" ? stored.uncapped : DEFAULT_SETTINGS.uncapped,
+        cleanDays: typeof stored?.cleanDays === "number" ? stored.cleanDays : DEFAULT_SETTINGS.cleanDays,
     };
 }
 
 /**
- * The settings from what the sheet sends: all 4 fields, checked. The cap has the gate's own bound, because it is
- * the cap that the next gate run starts with: a whole number from 1 to the list's limit.
+ * The settings from what the sheet sends: all 5 fields, checked. The cap has the gate's own bound, because it is
+ * the cap that the next gate run starts with: a whole number from 1 to the list's limit. The cleanup age is a whole
+ * number of days from 0 (never) to a year.
  */
 export function cleanSettings(value: unknown): Settings {
-    const settings = value as { gate?: unknown; overview?: unknown; cap?: unknown; uncapped?: unknown } | null;
+    const settings = value as {
+        gate?: unknown;
+        overview?: unknown;
+        cap?: unknown;
+        uncapped?: unknown;
+        cleanDays?: unknown;
+    } | null;
 
     if (typeof settings?.gate !== "boolean") {
         throw new Error("gate must be true or false.");
@@ -75,7 +102,13 @@ export function cleanSettings(value: unknown): Settings {
         throw new Error("uncapped must be true or false.");
     }
 
-    return { gate: settings.gate, overview: settings.overview, cap, uncapped: settings.uncapped };
+    const cleanDays = settings.cleanDays;
+
+    if (typeof cleanDays !== "number" || !Number.isInteger(cleanDays) || cleanDays < 0 || cleanDays > MAX_CLEAN_DAYS) {
+        throw new Error(`cleanDays must be a whole number from 0 to ${MAX_CLEAN_DAYS}.`);
+    }
+
+    return { gate: settings.gate, overview: settings.overview, cap, uncapped: settings.uncapped, cleanDays };
 }
 
 /**
@@ -115,7 +148,7 @@ export function registerSettingsRoutes(web: Web) {
                 throw web.error(400, failure instanceof Error ? failure.message : "Invalid settings.");
             }
 
-            // All 4 fields are written together, and the last choice wins: there is no revision, as for the gate.
+            // All 5 fields are written together, and the last choice wins: there is no revision, as for the gate.
             const saved = await request.commit(async (tx) => {
                 Object.assign(await tx.doc(SettingsDoc, conversation), next);
 

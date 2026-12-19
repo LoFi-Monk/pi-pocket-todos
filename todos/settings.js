@@ -10,7 +10,7 @@ export const GEAR =
     "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z";
 
 /** The server's defaults, for the first drawing before the route answers, and after it fails. */
-const DEFAULTS = { gate: true, overview: true, cap: 5, uncapped: false };
+const DEFAULTS = { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7 };
 
 /** One setup for each `pocket`: the panel and the overview are 1 browser module, and it shares it. */
 const setups = new WeakMap();
@@ -46,15 +46,17 @@ export default function setupSettings(pocket) {
     };
 
     /**
-     * The sheet: the 2 features and the start of a gate run. Each change sends the whole setting, as the gate's
-     * controls do, and the answer redraws every open tab of the session.
+     * The sheet: the 2 features, the start of a gate run, and the cleanup age. Each change sends the whole setting,
+     * as the gate's controls do, and the answer redraws every open tab of the session.
      */
     function SettingsSheet() {
         const [state, setState] = useState(value);
-        // The cap field while the person edits it: the text they typed, so an empty or half-typed number stays
-        // visible until blur, when an invalid one falls back to the stored cap.
+        // The cap and cleanup fields while the person edits them: the text they typed, so an empty or half-typed
+        // number stays visible until blur, when an invalid one falls back to the stored value.
         const [capEditing, setCapEditing] = useState(false);
         const [capDraft, setCapDraft] = useState("");
+        const [cleanEditing, setCleanEditing] = useState(false);
+        const [cleanDraft, setCleanDraft] = useState("");
 
         useEffect(() => {
             setState(value);
@@ -74,6 +76,7 @@ export default function setupSettings(pocket) {
                 overview: state.overview,
                 cap: state.cap,
                 uncapped: state.uncapped,
+                cleanDays: state.cleanDays,
                 ...patch,
             };
 
@@ -147,6 +150,37 @@ export default function setupSettings(pocket) {
                     type="checkbox"
                     checked=${state.uncapped}
                     onChange=${(event) => save({ uncapped: event.currentTarget.checked })}
+                />
+            </label>
+            <label class="td-setting">
+                <span>
+                    Clean up after N days
+                    <span class="muted small"
+                        >A list that nobody changes for this many days leaves the overview. 0 = never.</span
+                    >
+                </span>
+                <input
+                    class="td-setting-clean"
+                    type="number"
+                    min="0"
+                    max="365"
+                    value=${cleanEditing ? cleanDraft : String(state.cleanDays)}
+                    onFocus=${() => {
+                        setCleanDraft(String(state.cleanDays));
+                        setCleanEditing(true);
+                    }}
+                    onInput=${(event) => {
+                        const text = event.currentTarget.value;
+                        const cleanDays = Number(text);
+
+                        setCleanDraft(text);
+
+                        // A whole number in range is saved as it is typed; an empty or out-of-range field waits.
+                        if (Number.isInteger(cleanDays) && cleanDays >= 0 && cleanDays <= 365) {
+                            save({ cleanDays });
+                        }
+                    }}
+                    onBlur=${() => setCleanEditing(false)}
                 />
             </label>
             ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}

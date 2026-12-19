@@ -45,7 +45,9 @@ const PAGE = `<!doctype html>
             let conversation = 7;
             const lists = new Map([[conversation, { items: [{ text: "one", status: "pending" }], rev: 0 }]]);
             const gates = new Map();
-            const settings = new Map([[conversation, { gate: true, overview: true, cap: 5, uncapped: false }]]);
+            const settings = new Map([
+                [conversation, { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7 }],
+            ]);
             const settingsWrites = [];
             const opened = [];
             const handlers = new Map();
@@ -63,7 +65,13 @@ const PAGE = `<!doctype html>
 
                 if (settingsMatch) {
                     const id = Number(settingsMatch[1]);
-                    const stored = settings.get(id) ?? { gate: true, overview: true, cap: 5, uncapped: false };
+                    const stored = settings.get(id) ?? {
+                        gate: true,
+                        overview: true,
+                        cap: 5,
+                        uncapped: false,
+                        cleanDays: 7,
+                    };
 
                     if (body === undefined) return { ...stored };
 
@@ -260,6 +268,7 @@ it("opens the sheet from each gear, saves a toggle, and follows a published even
         overview: true,
         cap: 5,
         uncapped: false,
+        cleanDays: 7,
     });
     await page.waitForFunction(() => document.querySelectorAll(".td-gate").length === 0);
 
@@ -267,7 +276,7 @@ it("opens the sheet from each gear, saves a toggle, and follows a published even
     await page.evaluate(() =>
         (window as any).__fire("todos-settings", {
             conversation: 7,
-            settings: { gate: false, overview: true, cap: 9, uncapped: false },
+            settings: { gate: false, overview: true, cap: 9, uncapped: false, cleanDays: 7 },
         }),
     );
     await page.waitForFunction(
@@ -278,7 +287,7 @@ it("opens the sheet from each gear, saves a toggle, and follows a published even
     await page.evaluate(() =>
         (window as any).__fire("todos-settings", {
             conversation: 7,
-            settings: { gate: false, overview: false, cap: 9, uncapped: false },
+            settings: { gate: false, overview: false, cap: 9, uncapped: false, cleanDays: 7 },
         }),
     );
     await page.waitForFunction(() => (window as any).__railRemoved() === true);
@@ -307,6 +316,7 @@ it("saves a new Default cap from the sheet and shows it again after blur", async
         overview: true,
         cap: 9,
         uncapped: false,
+        cleanDays: 7,
     });
 
     // The field can be cleared while typing: it stays empty until blur, then shows the stored cap again.
@@ -319,6 +329,40 @@ it("saves a new Default cap from the sheet and shows it again after blur", async
     await page.click("#panel .td-gear");
     await page.focus(".td-setting-cap");
     assert.equal(await page.inputValue(".td-setting-cap"), "9");
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("shows the cleanup days, saves a new one, and takes 0 as never", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    await page.click("#panel .td-gear");
+    // The stored default, and the words that say what 0 means.
+    assert.equal(await page.inputValue(".td-setting-clean"), "7");
+    assert.match((await page.textContent(".td-settings")) ?? "", /Clean up after N days/);
+    assert.match((await page.textContent(".td-settings")) ?? "", /0 = never/);
+
+    await page.fill(".td-setting-clean", "30");
+    await page.waitForFunction(() => (window as any).__settings()?.cleanDays === 30);
+    assert.deepEqual(await page.evaluate(() => (window as any).__settingsWrites.at(-1)), {
+        conversation: 7,
+        gate: true,
+        overview: true,
+        cap: 5,
+        uncapped: false,
+        cleanDays: 30,
+    });
+
+    // 0 is a real choice, never, not an empty field.
+    await page.fill(".td-setting-clean", "0");
+    await page.waitForFunction(() => (window as any).__settings()?.cleanDays === 0);
 
     assert.deepEqual(failures, []);
 

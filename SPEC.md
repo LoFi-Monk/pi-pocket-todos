@@ -7,6 +7,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 - **R1.** The document kind is `x.todos.list`, and it is never renamed: a kind is stored data. `settled`. Check: none yet.
 - **R2.** A list belongs to one session, and a fork starts with the list as it is. `settled`. Check: none yet.
+- **R44.** A list carries `touchedAt` (epoch ms), written only when its items change, under the same rule as its revision: a write that changes nothing changes no timestamp, a stale write changes nothing, and a document stored before it reads as epoch 0, so it can be retired; it never appears in the section's text. `settled`. Check: `setList` in `todos.test.ts`. See ADR 0006.
 
 ## The tool
 
@@ -58,7 +59,8 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 ## Settings
 
-- **R27.** The settings live in this module's own conversation-scoped document, kind `x.todos.settings` (`gate`, `overview`, `cap`, `uncapped`), with `fork: "initial"`, and the extension never edits `config.json`. `settled`. Check: `settings.test.ts`.
+- **R27.** The settings live in this module's own conversation-scoped document, kind `x.todos.settings` (`gate`, `overview`, `cap`, `uncapped`, `cleanDays`), with `fork: "initial"`, and the extension never edits `config.json`. `settled`. Check: `settings.test.ts`.
+- **R43.** `cleanDays` ("Clean up after N days") is a whole number of days from 0 to 365, 7 by default, and 0 means never; a bad value answers 400 with words and stores nothing. `settled`. Check: `settings.test.ts`, `settings-ui.test.ts`. See ADR 0006.
 - **R28.** The owner reads and writes them with `GET` and `POST task-settings/:conversation`, which are owner-only and check that the session is one this person can see. `settled`. Check: `settings.test.ts`.
 - **R29.** `gate`, `overview`, and `uncapped` are booleans and `cap` is a whole number from 1 to 50; a bad value answers 400 with words and stores nothing. `settled`. Check: `settings.test.ts`.
 - **R30.** A save sends the `todos-settings` event with the session and the new settings, so every open tab redraws. `settled`. Check: `settings-ui.test.ts`.

@@ -70,8 +70,14 @@ function fakeWeb(options: { settings?: Partial<Settings>; gate?: Partial<Gate> }
 }
 
 group("the settings document", () => {
-    it("is every feature on, cap 5, capped, when nothing is stored", () => {
-        assert.deepEqual(settingsOf(undefined), { gate: true, overview: true, cap: 5, uncapped: false });
+    it("is every feature on, cap 5, capped, cleanup after 7 days, when nothing is stored", () => {
+        assert.deepEqual(settingsOf(undefined), {
+            gate: true,
+            overview: true,
+            cap: 5,
+            uncapped: false,
+            cleanDays: 7,
+        });
         assert.deepEqual(settingsOf(undefined), DEFAULT_SETTINGS);
     });
 
@@ -83,18 +89,21 @@ group("the settings document", () => {
             overview: false,
             cap: 5,
             uncapped: true,
+            cleanDays: 7,
         });
+        assert.deepEqual(settingsOf({ cleanDays: 0 }), { ...DEFAULT_SETTINGS, cleanDays: 0 });
     });
 
     it("takes the whole setting, checked", () => {
-        const value = { gate: false, overview: false, cap: 9, uncapped: true };
+        const value = { gate: false, overview: false, cap: 9, uncapped: true, cleanDays: 0 };
 
         assert.deepEqual(cleanSettings(value), value);
-        assert.deepEqual(cleanSettings({ gate: true, overview: true, cap: 1, uncapped: false }), {
+        assert.deepEqual(cleanSettings({ gate: true, overview: true, cap: 1, uncapped: false, cleanDays: 365 }), {
             gate: true,
             overview: true,
             cap: 1,
             uncapped: false,
+            cleanDays: 365,
         });
     });
 
@@ -111,6 +120,11 @@ group("the settings document", () => {
             { gate: true, overview: true, cap: "5", uncapped: false },
             { gate: true, overview: true, cap: 51, uncapped: false },
             { gate: true, overview: true, cap: 5, uncapped: "yes" },
+            { gate: true, overview: true, cap: 5, uncapped: false },
+            { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: -1 },
+            { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 1.5 },
+            { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: "7" },
+            { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 366 },
         ]) {
             assert.throws(() => cleanSettings(bad), /must be/, JSON.stringify(bad));
         }
@@ -141,7 +155,7 @@ group("the settings routes", () => {
 
     it("writes the settings, reads them back, and tells the open tabs", async () => {
         const { routes, request, sent } = fakeWeb();
-        const next = { gate: false, overview: true, cap: 9, uncapped: true };
+        const next = { gate: false, overview: true, cap: 9, uncapped: true, cleanDays: 30 };
 
         assert.deepEqual(await routes.get("POST task-settings/:conversation")!(request(7, { body: next })), next);
         assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(7)), next);
@@ -167,11 +181,23 @@ group("the settings routes", () => {
 
         await assert.rejects(
             routes.get("POST task-settings/:conversation")!(
-                request(7, { body: { gate: true, overview: true, cap: -1, uncapped: false } }),
+                request(7, { body: { gate: true, overview: true, cap: -1, uncapped: false, cleanDays: 7 } }),
             ),
             (failure: { status?: number; message: string }) => {
                 assert.equal(failure.status, 400);
                 assert.match(failure.message, /cap must be a whole number from 1 to 50/);
+
+                return true;
+            },
+        );
+        // The cleanup age has its own bound, and its refusal stores nothing either.
+        await assert.rejects(
+            routes.get("POST task-settings/:conversation")!(
+                request(7, { body: { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 366 } }),
+            ),
+            (failure: { status?: number; message: string }) => {
+                assert.equal(failure.status, 400);
+                assert.match(failure.message, /cleanDays must be a whole number from 0 to 365/);
 
                 return true;
             },

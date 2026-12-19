@@ -17,14 +17,14 @@ export const MAX_TASKS = 50;
 const MAX_TEXT = 200;
 
 /**
- * Each session's tasks, in order, with the revision of the list. A write lands only when its revision is the stored
- * one, so the panel and Pi cannot silently replace each other's edit. A document kind is stored data: named after
- * the module, never renamed.
+ * Each session's tasks, in order, with the revision of the list and when it last changed. A write lands only when
+ * its revision is the stored one, so the panel and Pi cannot silently replace each other's edit. A document kind is
+ * stored data: named after the module, never renamed.
  */
-export const Tasks = defineDoc<{ items: Task[]; rev: number }>({
+export const Tasks = defineDoc<{ items: Task[]; rev: number; touchedAt?: number }>({
     kind: "x.todos.list",
-    // `rev` is additive and read as 0 when it is absent (`stored?.rev ?? 0`), so a document stored before it stays
-    // valid, and the version does not change for a field with a fallback.
+    // `rev` and `touchedAt` are additive and read as absent when they are (`stored?.rev ?? 0`, `touchedAt ?? 0`), so
+    // a document stored before them stays valid, and the version does not change for a field with a fallback.
     version: 1,
     scope: "conversation",
     history: "latest",
@@ -78,10 +78,16 @@ function sameTasks(a: Task[], b: Task[]): boolean {
 
 /**
  * The compare-and-set that both writers use. It writes `items` only when `rev` is the stored revision, and it
- * increments the revision only when the items change, so the section's text changes exactly when the list does.
+ * increments the revision and stamps `touchedAt` only when the items change, so the section's text changes exactly
+ * when the list does and a write that changes nothing keeps the list's age. `now` is passed in so a test can pin it.
  * It answers the live list and revision after the call, and whether the write was current and changed anything.
  */
-export function setList(doc: { items: Task[]; rev?: number }, rev: unknown, items: Task[]) {
+export function setList(
+    doc: { items: Task[]; rev?: number; touchedAt?: number },
+    rev: unknown,
+    items: Task[],
+    now: number = Date.now(),
+) {
     // A document stored before the revision field has none: it is revision 0.
     const current = doc.rev ?? 0;
 
@@ -96,6 +102,7 @@ export function setList(doc: { items: Task[]; rev?: number }, rev: unknown, item
 
     doc.items = items;
     doc.rev = current + 1;
+    doc.touchedAt = now;
 
     return { wrote: true, changed: true, items, rev: current + 1 };
 }

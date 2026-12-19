@@ -451,7 +451,15 @@ group("the step task", () => {
         // The panel's Clear unfinished: the whole list, with only the done tasks kept - here none.
         await fake.routes.get("POST tasks/:conversation")!(fake.request(7, { body: { items: [], rev: 0 } }));
 
-        assert.deepEqual(fake.docs.get(fake.key(Tasks.definition.kind)), { items: [], rev: 1 });
+        const stored = fake.docs.get(fake.key(Tasks.definition.kind)) as {
+            items: Task[];
+            rev: number;
+            touchedAt?: number;
+        };
+
+        // The stamp is the clock's, so the test checks that it moved with the change, not its value.
+        assert.deepEqual({ items: stored.items, rev: stored.rev }, { items: [], rev: 1 });
+        assert.equal(typeof stored.touchedAt, "number");
 
         await fake.runStep(await ask(fake));
 

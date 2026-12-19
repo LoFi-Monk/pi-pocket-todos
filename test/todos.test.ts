@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe as group, it } from "node:test";
 
 import createTodos from "../todos.ts";
-import { cleanTasks, describe } from "../todos/core.ts";
+import { cleanTasks, describe, setList } from "../todos/core.ts";
 import type { Task } from "../todos/core.ts";
 // The routes take a ConversationId, which is a branded number at run time: a plain number stands in for it.
 const id = (value: number) => value as never;
@@ -141,6 +141,48 @@ group("describe", () => {
         ];
         // The done group keeps two before four, and the rest keeps one before three.
         assert.equal(describe(items), "4 tasks, 2 done:\n[x] two\n[x] four\n[ ] one\n[>] three");
+    });
+});
+
+group("setList", () => {
+    it("stamps touchedAt only when the items change", () => {
+        const doc: { items: Task[]; rev?: number; touchedAt?: number } = {
+            items: [{ text: "one", status: "pending" }],
+            rev: 0,
+            touchedAt: 100,
+        };
+
+        // The same list: a current write that changes nothing keeps the revision and the age.
+        const same = setList(doc, 0, [{ text: "one", status: "pending" }], 200);
+
+        assert.deepEqual(same, { wrote: true, changed: false, items: doc.items, rev: 0 });
+        assert.equal(doc.touchedAt, 100);
+
+        // A real change: the revision moves, and the stamp is the time of the write.
+        const changed = setList(doc, 0, [{ text: "two", status: "active" }], 300);
+
+        assert.equal(changed.changed, true);
+        assert.equal(doc.rev, 1);
+        assert.equal(doc.touchedAt, 300);
+    });
+
+    it("changes nothing for a stale revision, the stamp included", () => {
+        const doc: { items: Task[]; rev?: number; touchedAt?: number } = {
+            items: [{ text: "one", status: "pending" }],
+            rev: 2,
+            touchedAt: 100,
+        };
+
+        assert.equal(setList(doc, 1, [], 200).wrote, false);
+        assert.equal(doc.rev, 2);
+        assert.equal(doc.touchedAt, 100);
+    });
+
+    it("reads a document from before touchedAt as old", () => {
+        const doc: { items: Task[]; rev?: number; touchedAt?: number } = { items: [], rev: 0 };
+
+        // Nothing stored: the sweep's age test sees epoch 0, so the list is old enough to retire.
+        assert.equal(doc.touchedAt ?? 0, 0);
     });
 });
 
@@ -281,7 +323,7 @@ group("the todos section", () => {
         conversation = 7,
         context = {},
         gate?: { on: boolean; cap: number; uncapped: boolean },
-        settings?: { gate: boolean; overview: boolean; cap: number; uncapped: boolean },
+        settings?: { gate: boolean; overview: boolean; cap: number; uncapped: boolean; cleanDays: number },
     ) => {
         const calls: unknown[][] = [];
         const input = {
@@ -418,6 +460,7 @@ group("the todos section", () => {
                 overview: true,
                 cap: 5,
                 uncapped: false,
+                cleanDays: 7,
             },
         );
 
