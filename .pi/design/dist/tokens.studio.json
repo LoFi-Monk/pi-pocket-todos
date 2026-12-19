@@ -176,12 +176,12 @@
         "connector": {
           "$type": "color",
           "$value": "{color.palette.connector}",
-          "$description": "Dotted path between task rows; quiet in light, lifted in dark (2.6:1) to read on the ink ground"
+          "$description": "Dotted path between task rows; 2.5:1 or more on the panel ground in the light and the dark theme"
         },
         "ring": {
           "$type": "color",
           "$value": "{color.palette.neutral.500}",
-          "$description": "Pending task circle border; 3.0:1 or more on panel and card grounds in light"
+          "$description": "Pending task circle border; 3:1 or more on the panel ground in the light and the dark theme"
         }
       },
       "palette": {
@@ -208,8 +208,8 @@
           },
           "500": {
             "$type": "color",
-            "$value": "#8c8c94",
-            "$description": "The pending circle's ring: 3:1 on the panel in both modes"
+            "$value": "#8c8c8c",
+            "$description": "The pending circle's ring: 75% of the quiet text over the ground, 3.3:1 in light"
           },
           "600": {
             "$type": "color",
@@ -254,8 +254,8 @@
         },
         "connector": {
           "$type": "color",
-          "$value": "#dddddd",
-          "$description": "The dotted path between task rows; it has its own slot because it lifts in dark while the line sinks"
+          "$value": "#a3a3a3",
+          "$description": "The dotted path between task rows: 60% of the quiet text over the ground, 2.5:1 in light (the old #dddddd was 1.4:1) and 2.6:1 in dark"
         },
         "scrim": {
           "$type": "color",
@@ -442,12 +442,12 @@
         "connector": {
           "$type": "color",
           "$value": "{color.palette.connector}",
-          "$description": "Dotted path between task rows; quiet in light, lifted in dark (2.6:1) to read on the ink ground"
+          "$description": "Dotted path between task rows; 2.5:1 or more on the panel ground in the light and the dark theme"
         },
         "ring": {
           "$type": "color",
           "$value": "{color.palette.neutral.500}",
-          "$description": "Pending task circle border; 3.0:1 or more on panel and card grounds in light"
+          "$description": "Pending task circle border; 3:1 or more on the panel ground in the light and the dark theme"
         }
       },
       "palette": {
@@ -474,8 +474,8 @@
           },
           "500": {
             "$type": "color",
-            "$value": "#757b9e",
-            "$description": "The pending circle's ring: 3:1 on the panel in both modes"
+            "$value": "#696e88",
+            "$description": "The pending circle's ring: 75% of the quiet text over the ground, 3.3:1 in light"
           },
           "600": {
             "$type": "color",
@@ -520,8 +520,8 @@
         },
         "connector": {
           "$type": "color",
-          "$value": "#565b80",
-          "$description": "The dotted path between task rows; it has its own slot because it lifts in dark while the line sinks"
+          "$value": "#595d74",
+          "$description": "The dotted path between task rows: 60% of the quiet text over the ground, 2.5:1 in light (the old #dddddd was 1.4:1) and 2.6:1 in dark"
         },
         "scrim": {
           "$type": "color",

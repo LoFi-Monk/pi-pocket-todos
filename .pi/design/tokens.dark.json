@@ -19,7 +19,7 @@
           "$type": "color"
         },
         "500": {
-          "$value": "#757b9e",
+          "$value": "#696e88",
           "$type": "color"
         },
         "600": {
@@ -52,7 +52,7 @@
         "$type": "color"
       },
       "connector": {
-        "$value": "#565b80",
+        "$value": "#595d74",
         "$type": "color"
       },
       "scrim": {

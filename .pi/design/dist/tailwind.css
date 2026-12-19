@@ -68,7 +68,7 @@
     --color-palette-neutral-50: #f4f4f4; /* A raised surface over the ground */
     --color-palette-neutral-200: #dddddd; /* The quiet line: borders, tracks, dividers */
     --color-palette-neutral-300: #bbbbbb; /* A line that must hold on a busy ground */
-    --color-palette-neutral-500: #8c8c94; /* The pending circle's ring: 3:1 on the panel in both modes */
+    --color-palette-neutral-500: #8c8c8c; /* The pending circle's ring: 75% of the quiet text over the ground, 3.3… */
     --color-palette-neutral-600: #666666; /* Quiet text and quiet controls */
     --color-palette-neutral-900: #222222; /* Primary text */
 
@@ -79,7 +79,7 @@
     --color-palette-amber: #8a5f00; /* Warning: the uncapped flag */
     --color-palette-red: #cc3333; /* Danger: an error or a refused write */
     --color-palette-violet: #ad8ee6; /* The spinner's second colour */
-    --color-palette-connector: #dddddd; /* The dotted path between task rows; it has its own slot because it lif… */
+    --color-palette-connector: #a3a3a3; /* The dotted path between task rows: 60% of the quiet text over the gro… */
     --color-palette-scrim: #2222228c; /* The dim behind a sheet, 55% */
 
     /* === Semantic roles === */
@@ -118,8 +118,8 @@
     --color-overlay-scrim: var(--color-palette-scrim); /* The dim behind a sheet (theme --scrim, 55% of the desk) */
 
     /* color.timeline */
-    --color-timeline-connector: var(--color-palette-connector); /* Dotted path between task rows; quiet in light, lifted in dark (2.6:1)… */
-    --color-timeline-ring: var(--color-palette-neutral-500); /* Pending task circle border; 3.0:1 or more on panel and card grounds i… */
+    --color-timeline-connector: var(--color-palette-connector); /* Dotted path between task rows; 2.5:1 or more on the panel ground in t… */
+    --color-timeline-ring: var(--color-palette-neutral-500); /* Pending task circle border; 3:1 or more on the panel ground in the li… */
 }
 
 /* Mode: dark */
@@ -133,7 +133,7 @@
     --color-palette-neutral-50: #20212d;
     --color-palette-neutral-200: #2d2e3d;
     --color-palette-neutral-300: #3f4254;
-    --color-palette-neutral-500: #757b9e;
+    --color-palette-neutral-500: #696e88;
     --color-palette-neutral-600: #8389a8;
     --color-palette-neutral-900: #c0caf5;
 
@@ -143,7 +143,7 @@
     --color-palette-green: #9ece6a;
     --color-palette-amber: #e0af68;
     --color-palette-red: #f7768e;
-    --color-palette-connector: #565b80;
+    --color-palette-connector: #595d74;
     --color-palette-scrim: #0e0e148c;
 
     /* === Semantic roles === */
@@ -189,7 +189,7 @@
         --color-palette-neutral-50: #20212d;
         --color-palette-neutral-200: #2d2e3d;
         --color-palette-neutral-300: #3f4254;
-        --color-palette-neutral-500: #757b9e;
+        --color-palette-neutral-500: #696e88;
         --color-palette-neutral-600: #8389a8;
         --color-palette-neutral-900: #c0caf5;
 
@@ -199,7 +199,7 @@
         --color-palette-green: #9ece6a;
         --color-palette-amber: #e0af68;
         --color-palette-red: #f7768e;
-        --color-palette-connector: #565b80;
+        --color-palette-connector: #595d74;
         --color-palette-scrim: #0e0e148c;
 
         /* === Semantic roles === */

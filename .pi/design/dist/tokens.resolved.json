@@ -39,13 +39,13 @@
   "color.status.danger": {"type":"color","tier":"semantic","cssVar":"--color-status-danger","description":"Errors, refused writes and delete hover (theme --err)","values":{"light":"#cc3333","dark":"#f7768e"},"alias":"color.palette.red"},
   "color.spark.default": {"type":"color","tier":"semantic","cssVar":"--color-spark-default","description":"The spinner's second colour (theme --spark)","value":"#ad8ee6","alias":"color.palette.violet"},
   "color.overlay.scrim": {"type":"color","tier":"semantic","cssVar":"--color-overlay-scrim","description":"The dim behind a sheet (theme --scrim, 55% of the desk)","values":{"light":"#2222228c","dark":"#0e0e148c"},"alias":"color.palette.scrim"},
-  "color.timeline.connector": {"type":"color","tier":"semantic","cssVar":"--color-timeline-connector","description":"Dotted path between task rows; quiet in light, lifted in dark (2.6:1) to read on the ink ground","values":{"light":"#dddddd","dark":"#565b80"},"alias":"color.palette.connector"},
-  "color.timeline.ring": {"type":"color","tier":"semantic","cssVar":"--color-timeline-ring","description":"Pending task circle border; 3.0:1 or more on panel and card grounds in light","values":{"light":"#8c8c94","dark":"#757b9e"},"alias":"color.palette.neutral.500"},
+  "color.timeline.connector": {"type":"color","tier":"semantic","cssVar":"--color-timeline-connector","description":"Dotted path between task rows; 2.5:1 or more on the panel ground in the light and the dark theme","values":{"light":"#a3a3a3","dark":"#595d74"},"alias":"color.palette.connector"},
+  "color.timeline.ring": {"type":"color","tier":"semantic","cssVar":"--color-timeline-ring","description":"Pending task circle border; 3:1 or more on the panel ground in the light and the dark theme","values":{"light":"#8c8c8c","dark":"#696e88"},"alias":"color.palette.neutral.500"},
   "color.palette.neutral.0": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-0","description":"The page ground; also the ink that reads on an accent or success fill","values":{"light":"#ffffff","dark":"#1a1b26"}},
   "color.palette.neutral.50": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-50","description":"A raised surface over the ground","values":{"light":"#f4f4f4","dark":"#20212d"}},
   "color.palette.neutral.200": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-200","description":"The quiet line: borders, tracks, dividers","values":{"light":"#dddddd","dark":"#2d2e3d"}},
   "color.palette.neutral.300": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-300","description":"A line that must hold on a busy ground","values":{"light":"#bbbbbb","dark":"#3f4254"}},
-  "color.palette.neutral.500": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-500","description":"The pending circle's ring: 3:1 on the panel in both modes","values":{"light":"#8c8c94","dark":"#757b9e"}},
+  "color.palette.neutral.500": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-500","description":"The pending circle's ring: 75% of the quiet text over the ground, 3.3:1 in light","values":{"light":"#8c8c8c","dark":"#696e88"}},
   "color.palette.neutral.600": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-600","description":"Quiet text and quiet controls","values":{"light":"#666666","dark":"#8389a8"}},
   "color.palette.neutral.900": {"type":"color","tier":"primitive","cssVar":"--color-palette-neutral-900","description":"Primary text","values":{"light":"#222222","dark":"#c0caf5"}},
   "color.palette.blue": {"type":"color","tier":"primitive","cssVar":"--color-palette-blue","description":"The accent: what is current or open","values":{"light":"#3366cc","dark":"#7aa2f7"}},
@@ -54,7 +54,7 @@
   "color.palette.amber": {"type":"color","tier":"primitive","cssVar":"--color-palette-amber","description":"Warning: the uncapped flag","values":{"light":"#8a5f00","dark":"#e0af68"}},
   "color.palette.red": {"type":"color","tier":"primitive","cssVar":"--color-palette-red","description":"Danger: an error or a refused write","values":{"light":"#cc3333","dark":"#f7768e"}},
   "color.palette.violet": {"type":"color","tier":"primitive","cssVar":"--color-palette-violet","description":"The spinner's second colour","value":"#ad8ee6"},
-  "color.palette.connector": {"type":"color","tier":"primitive","cssVar":"--color-palette-connector","description":"The dotted path between task rows; it has its own slot because it lifts in dark while the line sinks","values":{"light":"#dddddd","dark":"#565b80"}},
+  "color.palette.connector": {"type":"color","tier":"primitive","cssVar":"--color-palette-connector","description":"The dotted path between task rows: 60% of the quiet text over the ground, 2.5:1 in light (the old #dddddd was 1.4:1) and 2.6:1 in dark","values":{"light":"#a3a3a3","dark":"#595d74"}},
   "color.palette.scrim": {"type":"color","tier":"primitive","cssVar":"--color-palette-scrim","description":"The dim behind a sheet, 55%","values":{"light":"#2222228c","dark":"#0e0e148c"}}
  }
 }
