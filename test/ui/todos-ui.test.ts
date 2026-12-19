@@ -95,6 +95,8 @@ const PAGE = `<!doctype html>
             const conversation = 7;
             let statusItem = null;
             let panelState = null;
+            // The session's run state, as the read answers it; a test changes it and opens the session again.
+            let busy = false;
 
             const fail = (message, status) => Object.assign(new Error(message), { status });
             const copy = (stored) => ({
@@ -141,7 +143,7 @@ const PAGE = `<!doctype html>
                 lists.set(id, stored);
 
                 if (body === undefined) {
-                    return copy(stored);
+                    return { ...copy(stored), busy };
                 }
 
                 writes.push({ conversation: id, items: body.items, rev: body.rev });
@@ -193,7 +195,13 @@ const PAGE = `<!doctype html>
                 html,
                 useEffect,
                 useState,
-                Loader: () => h("span", { class: "loader" }, "loading"),
+                Loader: ({ label = "Loading" } = {}) =>
+                    h(
+                        "div",
+                        { class: "loader", role: "status" },
+                        h("span", { class: "spinner", "aria-label": label }),
+                        h("span", null, label + "..."),
+                    ),
                 style: (path) => {
                     styles.push(path);
                 },
@@ -242,6 +250,11 @@ const PAGE = `<!doctype html>
             window.__disposers = disposers;
             window.__cleanupCalls = cleanupCalls;
             window.__fire = (name, data) => (handlers.get(name) ?? []).forEach((run) => run(data));
+            window.__setBusy = (value) => {
+                busy = value;
+            };
+            // Opens the shown session again, so the panel takes a new read of the list and its busy state.
+            window.__reopen = () => conversationListeners.forEach((run) => run(conversation));
             window.__gate = () => gates.get(7);
             window.__styles = styles;
             window.__toolCalls = toolCalls;
@@ -675,6 +688,60 @@ it("drops the panel's list when the sweep retires its session", async () => {
     await page.waitForFunction(() => document.querySelectorAll(".td-task").length === 0);
     // Nothing is left to count, so the status line goes too.
     assert.equal(await page.evaluate(() => (window as any).__status ?? null), null);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("draws a step timeline, and the active spinner follows the run's busy state live", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    // The 3 markers: pending is a plain circle, done a check circle, and active a ring while idle.
+    assert.equal(await page.locator(".td-task:nth-child(1) .td-check-pending").count(), 1);
+    assert.equal(await page.locator(".td-task:nth-child(2) .td-check-done").count(), 1);
+    assert.equal((await page.locator(".td-task:nth-child(2) .td-check-done").textContent())?.trim(), "✓");
+    assert.equal(await page.locator(".td-task:nth-child(3) .td-check-ring").count(), 1);
+    assert.equal(await page.locator(".td-check-busy").count(), 0);
+    // Done is the green circle.
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-check-done")!).backgroundColor),
+        "rgb(34, 136, 119)",
+    );
+
+    // The connector runs between steps as a dotted line, and stops at the last one.
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-task")!, "::before").borderLeftStyle),
+        "dotted",
+    );
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-task:last-child")!, "::before").content),
+        "none",
+    );
+
+    // The session starts running: the event swaps the ring for the app's spinner, with no reload.
+    await page.evaluate(() => (window as any).__fire("todos-busy", { conversation: 7, busy: true }));
+    // The spinner is the app's own: this page has no app styles, so the test reads that it is there, not a size.
+    await page.waitForSelector(".td-check-busy .spinner", { state: "attached" });
+    assert.equal(await page.locator(".td-check-ring").count(), 0);
+    assert.equal(await page.locator(".td-panel.td-busy").count(), 1);
+
+    // It stops: the still ring comes back.
+    await page.evaluate(() => (window as any).__fire("todos-busy", { conversation: 7, busy: false }));
+    await page.waitForSelector(".td-check-ring");
+    assert.equal(await page.locator(".td-check-busy").count(), 0);
+
+    // A tab that opens mid-run reads the busy state with its list: the spinner shows before any event.
+    await page.evaluate(() => {
+        (window as any).__setBusy(true);
+        (window as any).__reopen();
+    });
+    await page.waitForSelector(".td-check-busy .spinner", { state: "attached" });
 
     assert.deepEqual(failures, []);
 

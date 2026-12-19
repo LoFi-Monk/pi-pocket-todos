@@ -11,7 +11,7 @@ import { gateHook, gateStep, registerGateRoutes } from "./todos/gate.ts";
 import { registerOverviewRoute } from "./todos/overview.ts";
 import { todosSection } from "./todos/prompt.ts";
 import { registerSettingsRoutes } from "./todos/settings.ts";
-import { registerRoutes, todoWrite } from "./todos/tool.ts";
+import { registerRoutes, todoWrite, trackRunning } from "./todos/tool.ts";
 
 // It returns `output`, so it needs version 2 of the extension API: Pi Pocket 0.18 says so, and does not load it.
 export const pocketApi = 2;
@@ -24,6 +24,8 @@ export default function createTodos(host: Host, web: Web) {
     // One step task, for both the hook's requests and the extension's list: they must be the same task.
     const step = gateStep(web);
     registerRoutes(web);
+    // The panel's spinner follows the session's runs; an older app has no run events, so it shows an idle ring.
+    trackRunning(host, web);
     registerGateRoutes(web);
     registerOverviewRoute(web);
     registerSettingsRoutes(web);

@@ -57,6 +57,10 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R39.** `Clear unfinished` and `Clear tasks` write on the second tap: the first tap changes the label to `Sure? Tap again` and writes nothing, a changed list puts the label back, `Clear unfinished` keeps the done tasks, and `Clear tasks` empties the list. `settled`. Check: `todos-ui.test.ts`.
 - **R41.** The task lists say done and unfinished, never completed or incomplete. `settled`. Check: `todos-ui.test.ts`, `overview-ui.test.ts`.
 
+## The panel
+
+- **R50.** The panel draws the tasks as a vertical timeline of circles joined by a dotted connector, with no numbers: a done task is a green check circle, a pending one a grey circle, and the active one the app's spinner while its session runs or a still ring while it does not; the server follows `run.started` and `run.ended` (a subagent's run counts for its session), sends the `todos-busy` event when the state changes, and the list read answers `busy`, so a tab opened mid-run shows the spinner at once. `settled`. Check: `todos-ui.test.ts`, `todos.test.ts`.
+
 ## The sweep
 
 - **R45.** The sweep is the owner-only route `POST cleanup`, and it takes no session id from the request: it retires only the unarchived sessions that `request.sessions()` gives, and each session's own `cleanDays` decides its list. `settled`. Check: `cleanup.test.ts`. See ADR 0006.

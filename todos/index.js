@@ -29,7 +29,7 @@ export default function setup(pocket) {
      * The list of the session that the tab shows, with the revision a write must carry: one copy for the panel and
      * the status line.
      */
-    let shown = { conversation: null, items: [], rev: 0, error: null };
+    let shown = { conversation: null, items: [], rev: 0, busy: false, error: null };
     /**
      * The gate of the session that the tab shows, as the server merges it: its own choices over the settings. A
      * control sends only the fields the person touched, so it never freezes the others.
@@ -78,7 +78,7 @@ export default function setup(pocket) {
         }
     };
 
-    const publish = (conversation, items, rev, error = null) => {
+    const publish = (conversation, items, rev, error = null, busy) => {
         if (conversation === shown.conversation && rev < shown.rev) {
             // A slower answer can arrive after a newer event: keep the newer list, and show only its message.
             if (error === null) {
@@ -89,7 +89,10 @@ export default function setup(pocket) {
             items = shown.items;
         }
 
-        shown = { conversation, items, rev, error };
+        // A write or a stale answer keeps the busy state of its own conversation; a new one starts idle.
+        const nextBusy = busy ?? (conversation === shown.conversation ? shown.busy : false);
+
+        shown = { conversation, items, rev, busy: nextBusy, error };
 
         for (const listener of listeners) {
             listener(shown);
@@ -103,7 +106,7 @@ export default function setup(pocket) {
      * revision 0 and the status line goes. It is not a stale answer, so it skips publish's revision check.
      */
     const dropped = (conversation) => {
-        shown = { conversation, items: [], rev: 0, error: null };
+        shown = { conversation, items: [], rev: 0, busy: false, error: null };
 
         for (const listener of listeners) {
             listener(shown);
@@ -282,8 +285,10 @@ export default function setup(pocket) {
         const done = state.items.filter((task) => task.status === "done").length;
         const unfinished = state.items.length - done;
         const percent = state.items.length === 0 ? 0 : Math.round((done / state.items.length) * 100);
+        // The spinner turns only while the session runs: a still ring says the same without pretending to move.
+        const busy = state.busy === true;
 
-        return html`<div class="td-panel">
+        return html`<div class=${`td-panel${busy ? " td-busy" : ""}`}>
             <div class="td-head">
                 <span class="td-count">${done}/${state.items.length}</span>
                 <span class="td-bar"><span class="td-fill" style=${`width:${percent}%`}></span></span>
@@ -323,13 +328,24 @@ export default function setup(pocket) {
                               (task, index) =>
                                   html`<li class=${`td-task td-${task.status}`}>
                                       <button
-                                          class="td-check"
+                                          class=${`td-check td-check-${task.status}${
+                                              task.status === "active"
+                                                  ? busy
+                                                      ? " td-check-busy"
+                                                      : " td-check-ring"
+                                                  : ""
+                                          }`}
                                           aria-pressed=${task.status === "done"}
                                           aria-label=${`Done: ${task.text}`}
                                           title=${task.status === "done" ? "Not done" : "Done"}
                                           onClick=${() => toggle(index)}
                                       >
-                                          ${task.status === "done" ? "✓" : ""}
+                                          ${task.status === "done" ? "✓" : null}
+                                          ${
+                                              task.status === "active" && busy
+                                                  ? html`<${Loader} label="Running" />`
+                                                  : null
+                                          }
                                       </button>
                                       <span class="td-text">${task.text}</span>
                                       ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
@@ -471,7 +487,8 @@ export default function setup(pocket) {
             (answer) => {
                 // The person may have opened another session while it loaded.
                 if (pocket.conversationId() === conversation) {
-                    publish(conversation, answer.items, answer.rev);
+                    // Busy comes with the read, so a tab opened mid-run shows the spinner before any event arrives.
+                    publish(conversation, answer.items, answer.rev, null, answer.busy === true);
                 }
             },
             (failure) => publish(conversation, [], 0, failure.message),
@@ -485,6 +502,19 @@ export default function setup(pocket) {
             },
             (failure) => publishGate(conversation, { on: false, cap: 5, uncapped: false }, failure.message),
         );
+    });
+
+    // The session started or stopped running: the active task's marker follows it, with no reload and no write.
+    pocket.on("todos-busy", ({ conversation, busy }) => {
+        if (conversation !== shown.conversation) {
+            return;
+        }
+
+        shown = { ...shown, busy: busy === true };
+
+        for (const listener of listeners) {
+            listener(shown);
+        }
     });
 
     // A change from Pi's tool, another tab, or the sweep: take its revision too, so the next write is not refused.

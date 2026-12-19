@@ -50,15 +50,16 @@
     color: var(--text);
 }
 
+/* The list is one path, not a stack of rows: no gap, so each step's connector meets the next circle. */
 .td-list {
     display: grid;
-    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .td-task {
+    position: relative;
     display: grid;
     grid-template-columns: 20px 1fr auto auto;
     align-items: start;
@@ -71,12 +72,33 @@
     background: var(--card);
 }
 
+/* The connector: a dotted line from under one circle to the top of the next. The left is the circle's center
+   (4px of padding + half of 20px) less half of the 2px line; bottom -6px meets the next row's circle. */
+.td-task::before {
+    content: "";
+    position: absolute;
+    top: 28px;
+    bottom: -6px;
+    left: 13px;
+    border-left: 2px dotted var(--line-strong);
+}
+
+/* The last step ends the path: no line runs past it. */
+.td-task:last-child::before {
+    content: none;
+}
+
+/* The marker is the step's circle; it stays a button, since a tap on it toggles the task. */
 .td-check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     width: 20px;
     height: 20px;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    border: 2px solid var(--line-strong);
+    border-radius: 50%;
     background: transparent;
     color: var(--bg);
     font-size: 12px;
@@ -84,9 +106,27 @@
     cursor: pointer;
 }
 
+/* Done: a green circle with its check. */
 .td-done .td-check {
     border-color: var(--ok);
     background: var(--ok);
+}
+
+/* Active and idle: a still ring in the accent, so it reads as the current step without moving. */
+.td-check-ring {
+    border-color: var(--accent);
+}
+
+/* Active and running: the app's spinner, with no circle around it. */
+.td-check-busy {
+    border: 0;
+}
+
+/* The app's Loader is a spinner and a label for a whole page: in a 20px circle only the spinner fits, and the
+   label stays in the DOM, at no size, for a screen reader. */
+.td-check-busy .loader {
+    display: flex;
+    font-size: 0;
 }
 
 .td-text {

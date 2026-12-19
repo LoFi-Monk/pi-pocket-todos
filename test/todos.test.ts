@@ -21,6 +21,9 @@ function fakeWeb() {
     const routes = new Map<string, Route>();
     const sent: { name: string; data: unknown }[] = [];
     const clients: { name: string; options: unknown }[] = [];
+    // The app's events, as host.on gives them, and what web.onDispose keeps.
+    const runListeners = new Map<string, ((data: unknown) => void)[]>();
+    const disposers: (() => void)[] = [];
 
     const web = {
         client(name: string, options: unknown) {
@@ -34,6 +37,9 @@ function fakeWeb() {
         },
         error(status: number, message: string) {
             return Object.assign(new Error(message), { status });
+        },
+        onDispose(run: () => void) {
+            disposers.push(run);
         },
     };
 
@@ -69,9 +75,26 @@ function fakeWeb() {
         ...extra,
     });
 
-    const extension = createTodos({ heldBack: () => undefined } as never, web as never);
+    const extension = createTodos(
+        {
+            heldBack: () => undefined,
+            on(name: string, listener: (data: unknown) => void) {
+                runListeners.set(name, [...(runListeners.get(name) ?? []), listener]);
 
-    return { lists, routes, sent, clients, request, extension };
+                return () =>
+                    runListeners.set(
+                        name,
+                        (runListeners.get(name) ?? []).filter((each) => each !== listener),
+                    );
+            },
+        } as never,
+        web as never,
+    );
+
+    /** Fire an app event, as host.on's listener gets it. */
+    const fire = (name: string, data: unknown) => (runListeners.get(name) ?? []).forEach((run) => run(data));
+
+    return { lists, routes, sent, clients, request, extension, fire, disposers };
 }
 
 group("cleanTasks", () => {
@@ -299,7 +322,11 @@ group("the todo_write tool", () => {
         }
 
         // The write is refused, so the panel's edit is still the stored list.
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: edited, rev: 1 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), {
+            items: edited,
+            rev: 1,
+            busy: false,
+        });
         // The tool result holds the live list and its revision, and the words that tell Pi what to do.
         assert.deepEqual(result.details, { items: edited, rev: 1 });
         const text = (result.output ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
@@ -492,7 +519,7 @@ group("the routes", () => {
 
     it("reads an empty list for a session with none", async () => {
         const { routes, request } = fakeWeb();
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: [], rev: 0 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items: [], rev: 0, busy: false });
     });
 
     it("writes a list, then reads it back with its revision", async () => {
@@ -500,9 +527,9 @@ group("the routes", () => {
         const items = [{ text: "ship it", status: "active" }];
         const written = await routes.get("POST tasks/:conversation")!(request(7, { body: { items, rev: 0 } }));
         assert.deepEqual(written, { items, rev: 1 });
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1, busy: false });
         // Each session has its own list.
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(8)), { items: [], rev: 0 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(8)), { items: [], rev: 0, busy: false });
     });
 
     it("tells the open tabs what the list is now", async () => {
@@ -534,7 +561,7 @@ group("the routes", () => {
             },
         );
         // The stale write changed nothing.
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1, busy: false });
     });
 
     it("refuses a session this person cannot see", async () => {
@@ -573,7 +600,7 @@ group("the routes", () => {
         // A document stored before the revision field: `rev` is truly absent, not 0.
         lists.set(7, { items });
 
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 0 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 0, busy: false });
         // Revision 0 is current for it, so a write lands and adds the field.
         const written = await routes.get("POST tasks/:conversation")!(
             request(7, { body: { items: [...items, { text: "new", status: "active" }], rev: 0 } }),
@@ -590,6 +617,61 @@ group("the routes", () => {
                 request(7, { body: { items: [{ text: "", status: "pending" }], rev: 1 } }),
             ),
         );
-        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1 });
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), { items, rev: 1, busy: false });
+    });
+
+    it("answers busy in the read, and sends the event when a session starts and stops", async () => {
+        const { routes, sent, request, fire } = fakeWeb();
+
+        // Nothing runs: idle, and no event was sent.
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), {
+            items: [],
+            rev: 0,
+            busy: false,
+        });
+        assert.deepEqual(sent, []);
+
+        fire("run.started", { conversationId: 7, session: 7 });
+        assert.deepEqual(sent, [{ name: "todos-busy", data: { conversation: 7, busy: true } }]);
+        // A tab that opens now reads the busy state with its list, before any event can reach it.
+        assert.equal(((await routes.get("GET tasks/:conversation")!(request(7))) as { busy: boolean }).busy, true);
+
+        fire("run.ended", { conversationId: 7, session: 7, outcome: "done" });
+        assert.deepEqual(sent.at(-1), { name: "todos-busy", data: { conversation: 7, busy: false } });
+        assert.equal(((await routes.get("GET tasks/:conversation")!(request(7))) as { busy: boolean }).busy, false);
+    });
+
+    it("counts a subagent's run as its session's work, and keeps the session busy until the last one ends", async () => {
+        const { routes, sent, request, fire } = fakeWeb();
+
+        fire("run.started", { conversationId: 7, session: 7 });
+        fire("run.started", { conversationId: 70, session: 7 });
+        // The second run is not a second start: the tab already shows the spinner.
+        assert.deepEqual(
+            sent.map((each) => each.data),
+            [{ conversation: 7, busy: true }],
+        );
+
+        // The subagent ends first: the session's own run still goes on, so no idle event.
+        fire("run.ended", { conversationId: 70, session: 7, outcome: "done" });
+        assert.equal(sent.length, 1);
+
+        fire("run.ended", { conversationId: 7, session: 7, outcome: "done" });
+        assert.deepEqual(sent.at(-1), { name: "todos-busy", data: { conversation: 7, busy: false } });
+
+        // Another session's run is not this one's: it sends its own event, and this read stays idle.
+        fire("run.started", { conversationId: 8, session: 8 });
+        assert.deepEqual(sent.at(-1), { name: "todos-busy", data: { conversation: 8, busy: true } });
+        assert.equal(((await routes.get("GET tasks/:conversation")!(request(7))) as { busy: boolean }).busy, false);
+        assert.equal(((await routes.get("GET tasks/:conversation")!(request(8))) as { busy: boolean }).busy, true);
+    });
+
+    it("stops listening to the app when the module goes", async () => {
+        const { fire, sent, disposers } = fakeWeb();
+
+        disposers.forEach((run) => run());
+        fire("run.started", { conversationId: 7, session: 7 });
+
+        assert.deepEqual(sent, []);
     });
 });

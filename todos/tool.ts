@@ -6,7 +6,7 @@ import { Type } from "@earendil-works/pi-ai";
 import { defineTool } from "@earendil-works/pi-durable";
 import type { ConversationId } from "@earendil-works/pi-durable";
 
-import type { Web, WebRequest } from "../_pocket.d.ts";
+import type { Host, Web, WebRequest } from "../_pocket.d.ts";
 import { CHANGED, cleanTasks, describe, setList, Tasks } from "./core.ts";
 import type { Task } from "./core.ts";
 import { publish } from "./prompt.ts";
@@ -70,6 +70,67 @@ export function todoWrite(web: Web) {
     });
 }
 
+/** The event that says whether a session runs now: the panel's spinner follows it without a reload. */
+const BUSY_EVENT = "todos-busy";
+
+/**
+ * The conversations that run now, under the session each belongs to: a subagent's run is its session's work, so
+ * the panel's spinner follows the session, not only its own run. One map for 1 extension load.
+ */
+const running = new Map<number, Set<number>>();
+
+/** Whether a session runs now. No recorded run means idle, which is all an older app can say. */
+function isRunning(session: number): boolean {
+    return (running.get(session)?.size ?? 0) > 0;
+}
+
+/**
+ * Follow the app's run events and tell the session's open tabs when its busy state changes. `host.on` is newer than
+ * some apps: without it no run is recorded, and the panel shows a still ring, since a spinner that never turns lies.
+ */
+export function trackRunning(host: Host, web: Web) {
+    // One load tracks at a time: a new version starts from no run, so no run of an old one marks a session busy.
+    running.clear();
+
+    if (typeof host.on !== "function") {
+        return;
+    }
+
+    const started = host.on("run.started", ({ conversationId, session }) => {
+        const runs = running.get(session) ?? new Set<number>();
+        // Only the first run of a session is news: a second one, a subagent's, keeps the spinner as it is.
+        const wasRunning = runs.size > 0;
+        runs.add(conversationId);
+        running.set(session, runs);
+
+        if (!wasRunning) {
+            web.send(BUSY_EVENT, { conversation: session, busy: true });
+        }
+    });
+
+    const ended = host.on("run.ended", ({ conversationId, session }) => {
+        const runs = running.get(session);
+
+        if (runs === undefined) {
+            return;
+        }
+
+        runs.delete(conversationId);
+
+        if (runs.size === 0) {
+            running.delete(session);
+            web.send(BUSY_EVENT, { conversation: session, busy: false });
+        }
+    });
+
+    // A new version of the module starts empty: no run of the old one is still its own to report.
+    web.onDispose(() => {
+        started();
+        ended();
+        running.clear();
+    });
+}
+
 /** The 2 routes that the panel reads and writes the list with, for 1 extension load. */
 export function registerRoutes(web: Web) {
     /** The session that a route names, when this person can see it. */
@@ -89,7 +150,8 @@ export function registerRoutes(web: Web) {
         const conversation = sessionOf(request);
         const stored = await request.snapshot(Tasks, conversation, request.context);
 
-        return { items: stored?.items ?? [], rev: stored?.rev ?? 0 };
+        // Busy rides on the read, so a tab opened mid-run shows the spinner at once, before any event arrives.
+        return { items: stored?.items ?? [], rev: stored?.rev ?? 0, busy: isRunning(conversation) };
     });
 
     web.route("POST", "tasks/:conversation", async (request) => {
