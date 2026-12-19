@@ -33,6 +33,8 @@ export type OverviewRow = {
     uncapped: boolean;
     updatedAt: number;
     state: RowState;
+    /** The list's revision, so a row's write is the compare-and-set the route checks. */
+    rev: number;
 };
 
 /**
@@ -128,6 +130,8 @@ export function registerOverviewRoute(web: Web) {
                 uncapped: gate.on && gate.uncapped,
                 updatedAt: session.updatedAt,
                 state: rowState(tasks),
+                // A document stored before the revision field has none: it is revision 0, as the list route reads it.
+                rev: stored?.rev ?? 0,
             });
         }
 

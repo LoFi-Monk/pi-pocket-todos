@@ -51,6 +51,18 @@ function fakeWeb(options: { sessions?: Session[]; lists?: Map<number, Stored>; g
         // Each read answers for its own kind: the list, or the gate.
         snapshot: async (token: { definition: { kind: string } }, conversation: number) =>
             token.definition.kind === "x.todos.list" ? lists.get(conversation) : gates.get(conversation),
+        // The list route's commit: the fake documents are the map's entries, made on the first write as the real
+        // initial is.
+        commit: async (run: (tx: unknown) => Promise<unknown>) =>
+            run({
+                doc: async (token: { definition: { kind: string; initial: () => Stored } }, conversation: number) => {
+                    if (!lists.has(conversation)) {
+                        lists.set(conversation, token.definition.initial());
+                    }
+
+                    return lists.get(conversation);
+                },
+            }),
         ...extra,
     });
 
@@ -110,6 +122,7 @@ group("overviewBadge", () => {
         uncapped: false,
         updatedAt: 0,
         state: "clipboard",
+        rev: 0,
         ...over,
     });
 
@@ -135,6 +148,7 @@ group("sortRows", () => {
         uncapped,
         updatedAt,
         state: "clipboard",
+        rev: 0,
     });
 
     it("puts uncapped runs first", () => {
@@ -226,6 +240,7 @@ group("filterRows", () => {
         uncapped,
         updatedAt: 0,
         state: "clipboard",
+        rev: 0,
     });
 
     it("keeps every row for All", () => {
@@ -291,7 +306,7 @@ group("the overview route", () => {
         assert.deepEqual(rows, []);
     });
 
-    it("gives each row its session, title, tasks, unfinished count, uncapped flag, time, and state", async () => {
+    it("gives each row its session, title, tasks, unfinished count, uncapped flag, time, state, and revision", async () => {
         const tasks: Task[] = [
             { text: "done", status: "done" },
             { text: "now", status: "active" },
@@ -299,7 +314,7 @@ group("the overview route", () => {
         ];
         const { overview } = fakeWeb({
             sessions: [session(7, 1234)],
-            lists: new Map([[7, { items: tasks, rev: 0 }]]),
+            lists: new Map([[7, { items: tasks, rev: 4 }]]),
             gates: new Map([[7, UNCAP]]),
         });
 
@@ -314,8 +329,47 @@ group("the overview route", () => {
                 uncapped: true,
                 updatedAt: 1234,
                 state: "clipboard-clock",
+                rev: 4,
             },
         ]);
+    });
+
+    it("reads a missing revision as 0, as the list route does", async () => {
+        const { overview } = fakeWeb({
+            sessions: [session(7, 0)],
+            lists: new Map([[7, { items: [{ text: "a", status: "pending" }] }]]),
+        });
+
+        assert.equal((await overview()).rows[0].rev, 0);
+    });
+
+    it("accepts the empty list at the row's revision, and the row leaves the overview", async () => {
+        const lists = new Map<number, Stored>([[7, { items: [{ text: "a", status: "done" }], rev: 2 }]]);
+        const { routes, request, overview } = fakeWeb({ sessions: [session(7, 0)], lists });
+
+        const answer = await routes.get("POST tasks/:conversation")!(
+            request({ params: { conversation: "7" }, body: { items: [], rev: 2 } }),
+        );
+
+        assert.deepEqual(answer, { items: [], rev: 3 });
+        assert.deepEqual((await overview()).rows, []);
+    });
+
+    it("refuses a stale revision, and the row keeps its list", async () => {
+        const lists = new Map<number, Stored>([[7, { items: [{ text: "a", status: "done" }], rev: 2 }]]);
+        const { routes, request, overview } = fakeWeb({ sessions: [session(7, 0)], lists });
+
+        await assert.rejects(
+            routes.get("POST tasks/:conversation")!(
+                request({ params: { conversation: "7" }, body: { items: [], rev: 1 } }),
+            ),
+            (failure: Error & { status?: number }) => failure.status === 409 && /revision 2/.test(failure.message),
+        );
+        assert.equal(lists.get(7)!.rev, 2);
+        assert.deepEqual(
+            (await overview()).rows.map((row) => row.session),
+            [7],
+        );
     });
 
     it("keeps the gate's uncapped flag only while the gate is on", async () => {

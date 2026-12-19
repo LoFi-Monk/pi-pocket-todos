@@ -86,7 +86,7 @@ const PAGE = `<!doctype html>
                     return { update() {}, remove() {} };
                 },
                 openSheet: () => {},
-                api: async (path) => {
+                api: async (path, body) => {
                     if (path === "overview") {
                         // Counted, so a test can see that an event read the route again, not just that it drew.
                         window.__reads = (window.__reads ?? 0) + 1;
@@ -94,6 +94,22 @@ const PAGE = `<!doctype html>
                         return window.__answer;
                     }
                     if (path.startsWith("task-settings/")) return { gate: true, overview: true, cap: 5, uncapped: false };
+
+                    const list = path.match(/^tasks\\/(\\d+)$/);
+
+                    if (list && body !== undefined) {
+                        window.__posts = window.__posts ?? [];
+                        window.__posts.push({ session: Number(list[1]), ...body });
+                        // The route's effect: the cleared list leaves the overview.
+                        window.__answer = {
+                            ...window.__answer,
+                            rows: window.__answer.rows.filter((row) => row.session !== Number(list[1])),
+                        };
+                        window.__answer.badge = window.__answer.rows.filter((row) => row.unfinished > 0).length;
+
+                        return { items: [], rev: body.rev + 1 };
+                    }
+
                     throw Object.assign(new Error("No such route: " + path), { status: 404 });
                 },
                 on: (name, handler) => handlers.set(name, handler),
@@ -396,6 +412,62 @@ it("reads again when the page becomes visible or the window gets focus", async (
             document.querySelector(".td-overview-title")?.textContent === "Seven -- 7",
     );
     assert.ok((await reads()) > afterVisible, "a window focus reads the route again");
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("offers Clear finished only on a finished row, posts the empty list at its revision, and the row leaves", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-overview-row");
+
+    // One finished list, and one with a task left.
+    await page.evaluate(() => {
+        (window as any).__answer = {
+            rows: [
+                {
+                    session: 7,
+                    title: "Seven",
+                    tasks: [{ text: "one", status: "done" }],
+                    unfinished: 0,
+                    uncapped: false,
+                    updatedAt: 100,
+                    state: "clipboard-check",
+                    rev: 3,
+                },
+                {
+                    session: 8,
+                    title: "Eight",
+                    tasks: [{ text: "two", status: "pending" }],
+                    unfinished: 1,
+                    uncapped: false,
+                    updatedAt: 50,
+                    state: "clipboard",
+                    rev: 1,
+                },
+            ],
+            badge: 1,
+        };
+        (window as any).__fire("todos");
+    });
+    await page.waitForFunction(() => document.querySelectorAll(".td-overview-row").length === 2);
+
+    // Only the finished row offers it.
+    assert.equal(await page.locator(".td-overview-clear").count(), 1);
+    assert.equal(await page.locator(".td-overview-item").first().locator(".td-overview-clear").count(), 1);
+    assert.equal(await page.locator(".td-overview-item").nth(1).locator(".td-overview-clear").count(), 0);
+
+    await page.click(".td-overview-clear");
+    await page.waitForFunction(() => document.querySelectorAll(".td-overview-row").length === 1);
+
+    // The write is the empty list at the row's revision, and the row's tap did not open the session.
+    assert.deepEqual(await page.evaluate(() => (window as any).__posts), [{ session: 7, items: [], rev: 3 }]);
+    assert.deepEqual(await page.evaluate(() => (window as any).__opened), []);
 
     assert.deepEqual(failures, []);
 

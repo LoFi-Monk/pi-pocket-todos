@@ -445,6 +445,21 @@ group("the step task", () => {
         assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
     });
 
+    it("stops the loop when the list is cleared to empty through the route", async () => {
+        const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
+
+        // The panel's Clear unfinished: the whole list, with only the done tasks kept - here none.
+        await fake.routes.get("POST tasks/:conversation")!(fake.request(7, { body: { items: [], rev: 0 } }));
+
+        assert.deepEqual(fake.docs.get(fake.key(Tasks.definition.kind)), { items: [], rev: 1 });
+
+        await fake.runStep(await ask(fake));
+
+        // Nothing remains, so the step continues no run, and the next arming starts with a fresh count.
+        assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
+        assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
+    });
+
     it("drops its continuation when new owner input is queued", async () => {
         const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
 

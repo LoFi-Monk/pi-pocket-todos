@@ -47,6 +47,13 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R35.** The overview page filters by All, Unfinished, or Done and sorts by Newest or Oldest (the defaults are All and Newest), and an uncapped run stays listed and first under every filter and sort. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R36.** A row's title is `<title> -- <session id>` (`Session N` when the title is empty), and below it a bar shows the done/total percent (rounded to the nearest whole number) and `done/total`. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
 - **R37.** A row's task list is folded, collapsed by default, and a chevron beside the row toggles it without opening the session, while a click on the row itself opens the session. `settled`. Check: `overview-ui.test.ts`.
+- **R40.** A row carries its list's revision, and a row with no unfinished task offers `Clear finished`, which writes an empty list at that revision: the row leaves the overview, and a stale revision keeps it and shows the notice. `settled`. Check: `overview.test.ts`, `overview-ui.test.ts`.
+
+## Clearing a list
+
+- **R38.** The panel's `Clear done` and `Clear unfinished` actions sit on one row under the Add field: `Clear done` shows only while a task is done, and `Clear unfinished` keeps the done tasks and shows only while a task is pending or active. `settled`. Check: `todos-ui.test.ts`.
+- **R39.** `Clear unfinished` writes on the second tap: the first tap changes its label to `Sure? Tap again` and writes nothing, and a changed list puts the label back. `settled`. Check: `todos-ui.test.ts`.
+- **R41.** The task lists say done and unfinished, never completed or incomplete. `settled`. Check: `todos-ui.test.ts`, `overview-ui.test.ts`.
 
 ## Settings
 

@@ -76,6 +76,12 @@ const progressOf = (tasks) => {
 /** The hint the overview gear carries when the page has no session: settings are per session (R27). */
 const NO_SESSION_HINT = "Open a session to change its task settings";
 
+/**
+ * What a refused clear says. The panel shows the same words for the same reason: the list on screen is not the one
+ * the person tapped, so the notice explains the row that stayed.
+ */
+const STALE_NOTICE = "Pi changed this list - showing its current state";
+
 export default function setupOverview(pocket) {
     const { html, useEffect, useState, Icon } = pocket;
     // The settings sheet and the session's settings, which the panel already set up when it loaded first.
@@ -99,11 +105,34 @@ export default function setupOverview(pocket) {
         rail?.update({ badge: shown.badge });
     };
 
-    const load = () => {
+    /**
+     * Read the route again. `error` is shown with the new rows, for a read that follows a refused write: the
+     * notice then sits beside the live list it explains.
+     */
+    const load = (error = null) => {
         pocket.api("overview").then(
-            (answer) => publish({ rows: answer.rows, badge: answer.badge, error: null }),
+            (answer) => publish({ rows: answer.rows, badge: answer.badge, error }),
             // A failed read keeps the last rows: an old count is better than an empty rail.
             (failure) => publish({ rows: shown.rows, badge: shown.badge, error: failure.message }),
+        );
+    };
+
+    /**
+     * Clear a finished row: the empty list at the row's revision. The route skips an empty list, so the row leaves
+     * after the read. A stale revision keeps the row, and the read shows the live list with the notice.
+     */
+    const clearFinished = (row) => {
+        pocket.api(`tasks/${row.session}`, { items: [], rev: row.rev }).then(
+            () => load(),
+            (failure) => {
+                if (failure.status === 409) {
+                    load(STALE_NOTICE);
+
+                    return;
+                }
+
+                publish({ rows: shown.rows, badge: shown.badge, error: failure.message });
+            },
         );
     };
 
@@ -138,12 +167,14 @@ export default function setupOverview(pocket) {
             };
 
             document.addEventListener("visibilitychange", onVisible);
-            window.addEventListener("focus", load);
+            // A wrapper, so the window event is not read as the load's error argument.
+            const onFocus = () => load();
+            window.addEventListener("focus", onFocus);
 
             return () => {
                 listeners.delete(setState);
                 document.removeEventListener("visibilitychange", onVisible);
-                window.removeEventListener("focus", load);
+                window.removeEventListener("focus", onFocus);
             };
         }, []);
 
@@ -222,6 +253,19 @@ export default function setupOverview(pocket) {
                         </span>
                         ${row.uncapped ? html`<span class="td-overview-flag" title="Uncapped run">∞</span>` : null}
                     </button>
+                    ${
+                        // Only a finished list can be cleared: with a task left, the action would drop it.
+                        row.unfinished === 0
+                            ? html`<button
+                                  class="td-overview-clear"
+                                  type="button"
+                                  title="Clear this finished list"
+                                  onClick=${() => clearFinished(row)}
+                              >
+                                  Clear finished
+                              </button>`
+                            : null
+                    }
                 </div>
                 ${
                     open

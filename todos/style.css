@@ -237,6 +237,14 @@
     flex: none;
 }
 
+/* The list's clear actions on 1 quiet row under the Add field: no box, so they read as actions, not a card. */
+.td-clear {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12px;
+}
+
 .td-overview {
     display: flex;
     flex-direction: column;
@@ -383,6 +391,28 @@
 .td-overview-flag {
     color: var(--warn);
     font-weight: 700;
+}
+
+/* The clear action of a finished row, at the end of its line: quiet, so it cannot read as the row's own tap. */
+.td-overview-clear {
+    flex: none;
+    align-self: center;
+    margin-right: 10px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.td-overview-clear:hover,
+.td-overview-clear:focus-visible {
+    background: var(--line);
+    color: var(--text);
 }
 
 .td-overview-controls {

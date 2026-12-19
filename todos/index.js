@@ -118,6 +118,8 @@ export default function setup(pocket) {
         const [gateState, setGateState] = useState(gate);
         const [settingsState, setSettingsState] = useState(settings.current());
         const [draft, setDraft] = useState("");
+        // The revision the Clear unfinished confirm is armed at: a new list changes it, so the label returns.
+        const [sureRev, setSureRev] = useState(null);
 
         useEffect(() => {
             setState(shown);
@@ -196,6 +198,22 @@ export default function setup(pocket) {
         };
 
         /**
+         * Clear unfinished asks twice: the first tap arms it for the current revision and writes nothing, the
+         * second keeps only the done tasks. Any new list changes the revision, so the label returns by itself
+         * after a write, a refusal, or another tab's change.
+         */
+        const clearUnfinished = () => {
+            if (sureRev !== shown.rev) {
+                setSureRev(shown.rev);
+
+                return;
+            }
+
+            setSureRev(null);
+            write(shown.items.filter((task) => task.status === "done"));
+        };
+
+        /**
          * Send 1 change of the gate: the server's current settings and this change. The panel shows the server's
          * answer, so a refused write shows its reason and leaves the controls as they were.
          */
@@ -224,22 +242,13 @@ export default function setup(pocket) {
         }
 
         const done = state.items.filter((task) => task.status === "done").length;
+        const unfinished = state.items.length - done;
         const percent = state.items.length === 0 ? 0 : Math.round((done / state.items.length) * 100);
 
         return html`<div class="td-panel">
             <div class="td-head">
                 <span class="td-count">${done}/${state.items.length}</span>
                 <span class="td-bar"><span class="td-fill" style=${`width:${percent}%`}></span></span>
-                ${
-                    done === 0
-                        ? null
-                        : html`<button
-                              class="td-link"
-                              onClick=${() => write(shown.items.filter((task) => task.status !== "done"))}
-                          >
-                              Clear done
-                          </button>`
-                }
                 <button
                     class="td-gear"
                     type="button"
@@ -298,6 +307,31 @@ export default function setup(pocket) {
                 />
                 <button class="button" type="submit">Add</button>
             </form>
+            ${
+                // The list's 2 clear actions, under the field that adds to it: each one shows only while it would
+                // change the list, so an empty action is never there to tap.
+                done === 0 && unfinished === 0
+                    ? null
+                    : html`<div class="td-clear">
+                          ${
+                              done === 0
+                                  ? null
+                                  : html`<button
+                                        class="td-link td-clear-done"
+                                        onClick=${() => write(shown.items.filter((task) => task.status !== "done"))}
+                                    >
+                                        Clear done
+                                    </button>`
+                          }
+                          ${
+                              unfinished === 0
+                                  ? null
+                                  : html`<button class="td-link td-clear-unfinished" onClick=${clearUnfinished}>
+                                        ${sureRev === state.rev ? "Sure? Tap again" : "Clear unfinished"}
+                                    </button>`
+                          }
+                      </div>`
+            }
             ${
                 // The gate feature off hides its controls: the hook does not arm or continue, so they would lie.
                 // It sits under the Add field: the controls are set once, not watched, so the list keeps the top.
