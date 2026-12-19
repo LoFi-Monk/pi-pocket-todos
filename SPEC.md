@@ -19,7 +19,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 - **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the proactive-use rules when the list is empty. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001, ADR 0005.
 - **R7.** The section's text stays the same while the list, the gate's on/off, and the gate feature are unchanged, for the provider's cache. `settled`. Check: `the todos section` in `todos.test.ts`.
-- **R42.** The displayed list shows the done tasks first, then the rest in stored order, in `describe()`, so the tool's answer and the section agree; an empty list says "The list is empty." under the `# TODOS` heading. `settled`. Check: `describe` and `the todos section` in `todos.test.ts`. See ADR 0005.
+- **R42.** The displayed list shows the tasks in stored order in `describe()`, so the tool's answer and the section agree, and an empty list says "The list is empty." under the `# TODOS` heading. `settled`. Check: `describe` and `the todos section` in `todos.test.ts`. See ADR 0005.
 
 ## Two writers
 

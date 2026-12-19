@@ -118,9 +118,9 @@ function lines(items: Task[]): string[] {
 }
 
 /**
- * What the model reads back: the list, so that it sees what it set. The done tasks come first, then the rest in
- * stored order, so the list matches "work in order" and a finished task stays out of the way (ADR 0005). A stable
- * filter keeps each group's stored order.
+ * What the model reads back: the list, so that it sees what it set. The tasks show in stored order, the order the
+ * person and the agent gave them: a display that matches the stored order makes a whole-list echo of it a no-op
+ * (ADR 0005). The done count stays, so the model sees the progress at a glance.
  */
 export function describe(items: Task[]): string {
     if (items.length === 0) {
@@ -128,8 +128,7 @@ export function describe(items: Task[]): string {
     }
 
     const done = items.filter((task) => task.status === "done");
-    const rest = items.filter((task) => task.status !== "done");
     const count = items.length === 1 ? "1 task" : `${items.length} tasks`;
 
-    return `${count}, ${done.length} done:\n${lines([...done, ...rest]).join("\n")}`;
+    return `${count}, ${done.length} done:\n${lines(items).join("\n")}`;
 }

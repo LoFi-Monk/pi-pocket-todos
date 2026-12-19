@@ -132,15 +132,15 @@ group("describe", () => {
         assert.equal(describe(items), "3 tasks, 1 done:\n[x] one\n[>] two\n[ ] three");
     });
 
-    it("shows the done tasks first, and keeps the stored order inside each group", () => {
+    it("shows the tasks in stored order, whatever their status", () => {
         const items: Task[] = [
             { text: "one", status: "pending" },
             { text: "two", status: "done" },
             { text: "three", status: "active" },
             { text: "four", status: "done" },
         ];
-        // The done group keeps two before four, and the rest keeps one before three.
-        assert.equal(describe(items), "4 tasks, 2 done:\n[x] two\n[x] four\n[ ] one\n[>] three");
+        // No grouping: two stays between one and three, and four stays last, where they were stored.
+        assert.equal(describe(items), "4 tasks, 2 done:\n[ ] one\n[x] two\n[>] three\n[x] four");
     });
 });
 
@@ -236,16 +236,16 @@ group("the todo_write tool", () => {
         assert.equal(sent.length, sentBefore);
     });
 
-    it("settles after one revision bump when the display-order list is written back", async () => {
+    it("writes a whole-list echo of the displayed list with no revision bump", async () => {
         const { extension, lists, sent, request } = fakeWeb();
         const stored: Task[] = [
             { text: "later", status: "pending" },
             { text: "earlier", status: "done" },
         ];
-        // The section shows the done task first, so this is the list Pi reads and types back.
+        // The section shows the stored order, so this is the list Pi reads and types back.
         const displayed: Task[] = [
-            { text: "earlier", status: "done" },
             { text: "later", status: "pending" },
+            { text: "earlier", status: "done" },
         ];
         lists.set(7, { items: stored, rev: 0 });
         assert.equal(describe(stored), describe(displayed));
@@ -257,12 +257,11 @@ group("the todo_write tool", () => {
                 {} as never,
             )) as { details: { rev: number } };
 
-        // The write changes the stored order once, so the revision moves once: 0 -> 1.
-        assert.equal((await write(0)).details.rev, 1);
         const text = describe(lists.get(7)!.items);
         const sentBefore = sent.length;
-        // The same display-order list again is the stored one: no write, no new revision, the same text.
-        assert.equal((await write(1)).details.rev, 1);
+
+        // The echo is the stored list: revision 0 stays, nothing is published, and the text is unchanged.
+        assert.equal((await write(0)).details.rev, 0);
         assert.equal(sent.length, sentBefore);
         assert.equal(describe(lists.get(7)!.items), text);
     });
