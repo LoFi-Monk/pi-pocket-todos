@@ -373,19 +373,8 @@ export default function setup(pocket) {
                           )}
                       </ul>`
             }
-            <form class="td-add" onSubmit=${add}>
-                <input
-                    type="text"
-                    maxlength="200"
-                    placeholder="Add a task"
-                    aria-label="Add a task"
-                    value=${draft}
-                    onInput=${(event) => setDraft(event.currentTarget.value)}
-                />
-                <button class="button" type="submit">Add</button>
-            </form>
             ${
-                // The list's other 2 clear actions, under the field that adds to it: each one shows only while it
+                // The list's other 2 clear actions, above the field that adds to it: each one shows only while it
                 // would change the list, so an empty action is never there to tap.
                 state.items.length === 0
                     ? null
@@ -402,6 +391,17 @@ export default function setup(pocket) {
                           </button>
                       </div>`
             }
+            <form class="td-add" onSubmit=${add}>
+                <input
+                    type="text"
+                    maxlength="200"
+                    placeholder="Add a task"
+                    aria-label="Add a task"
+                    value=${draft}
+                    onInput=${(event) => setDraft(event.currentTarget.value)}
+                />
+                <button class="button" type="submit">Add</button>
+            </form>
             ${
                 // The gate feature off hides its controls: the hook does not arm or continue, so they would lie.
                 // It sits under the Add field: the controls are set once, not watched, so the list keeps the top.

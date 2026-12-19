@@ -463,7 +463,8 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it", "new task"]);
     await shot("3-added");
 
-    // Delete the new one: back to 2 of 3.
+    // Delete the new one: back to 2 of 3. The mark shows on hover on a fine pointer, so point at the row first.
+    await page.hover(".td-task:nth-child(4)");
     await page.click(".td-task:nth-child(4) .td-drop");
     await page.waitForFunction(() => (window as any).__status?.text === "2/3");
     assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it"]);
@@ -471,13 +472,13 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
 
     // Clear done sits in the header, beside the count and the gear, and takes away the 2 done tasks in 1 tap.
     assert.equal(await page.locator(".td-head .td-clear-done").count(), 1);
-    // The row under the Add field holds the other clear actions.
+    // The row above the Add field holds the other clear actions.
     assert.equal(
         await page.evaluate(() => {
             const add = document.querySelector(".td-add");
             const clear = document.querySelector(".td-clear");
 
-            return Boolean(add && clear && add.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING);
+            return Boolean(add && clear && clear.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING);
         }),
         true,
     );
@@ -731,6 +732,56 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
         "the Persist label stays on one line at a narrow width",
     );
 
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("keeps the footer tight: Clear directly above Add, 4 px gaps, and Add at the bottom of an empty list", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-clear");
+
+    // The clear row is the field's own row: no element sits between them.
+    assert.equal(
+        await page.evaluate(() => {
+            const clear = document.querySelector(".td-clear");
+            const add = document.querySelector(".td-add");
+
+            return clear !== null && clear.nextElementSibling === add;
+        }),
+        true,
+    );
+
+    // The footer is tighter than the panel's 12 px: 4 above the field, 4 below it.
+    const gaps = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+
+        return {
+            above: box(".td-add").top - box(".td-clear").bottom,
+            below: box(".td-gate").top - box(".td-add").bottom,
+        };
+    });
+
+    assert.deepEqual({ above: Math.round(gaps.above), below: Math.round(gaps.below) }, { above: 4, below: 4 });
+
+    // Empty the list: Clear goes away, and Add keeps the bottom: only the gate row and its 4 px gap stay under it.
+    await page.click(".td-clear-tasks");
+    await page.click(".td-clear-tasks");
+    await page.waitForSelector(".td-clear", { state: "detached" });
+
+    const footer = await page.evaluate(() => {
+        const panel = document.querySelector(".td-panel")!.getBoundingClientRect();
+        const add = document.querySelector(".td-add")!.getBoundingClientRect();
+        const gate = document.querySelector(".td-gate")!.getBoundingClientRect();
+
+        return { belowAdd: Math.round(panel.bottom - add.bottom), gateBlock: Math.round(gate.height) + 4 };
+    });
+
+    assert.equal(footer.belowAdd, footer.gateBlock);
     assert.deepEqual(failures, []);
 
     await page.close();

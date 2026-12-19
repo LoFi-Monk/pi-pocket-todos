@@ -320,6 +320,7 @@
 .td-add {
     display: flex;
     gap: 8px;
+    /* The field keeps the bottom when the list is empty and no clear row pushes it: the panel fills its body. */
     margin-top: auto;
 }
 
@@ -338,12 +339,26 @@
     min-height: 44px;
 }
 
-/* The list's clear actions on 1 quiet row under the Add field: no box, so they read as actions, not a card. */
+/* The list's clear actions on 1 quiet row above the Add field: no box, so they read as actions, not a card. */
 .td-clear {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 14px;
+    /* The row takes the free space, so the footer stays at the panel's bottom with a short list. */
+    margin-top: auto;
+    /* The panel's 12 px gap less 8 gives the footer's 4 px above the field. */
+    margin-bottom: -8px;
     font-size: 12px;
+}
+
+/* Above the field, the clear row already pushed the footer down: Add must not take the free space a second time. */
+.td-clear + .td-add {
+    margin-top: 0;
+}
+
+/* The gate row sits 4 px under the field, not the panel's 12. */
+.td-add + .td-gate {
+    margin-top: -8px;
 }
 
 .td-overview {
