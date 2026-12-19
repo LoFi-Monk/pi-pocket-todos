@@ -888,10 +888,14 @@ it("keeps the pending ring and the connector legible in the light and the dark t
             // color-mix() serializes as color(srgb r g b) with 0..1 channels; a plain color as rgb() with 0..255.
             const channels = (color: string) => {
                 const numbers = (color.match(/[\d.]+/g) ?? []).map(Number);
+                const [r, g, b, alpha = 1] = color.startsWith("color(")
+                    ? [numbers[0] * 255, numbers[1] * 255, numbers[2] * 255, numbers[3]]
+                    : numbers;
 
-                return color.startsWith("color(")
-                    ? numbers.slice(-3).map((channel) => channel * 255)
-                    : numbers.slice(0, 3);
+                // A translucent mark would be measured as opaque and could pass wrongly; both marks are opaque.
+                if (alpha !== 1) throw new Error(`cannot measure a translucent color: ${color}`);
+
+                return [r, g, b];
             };
             const luminance = (color: string) => {
                 const [r, g, b] = channels(color).map((channel) => {

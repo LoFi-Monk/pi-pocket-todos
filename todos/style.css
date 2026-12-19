@@ -7,8 +7,8 @@
     min-height: 100%;
     color: var(--text);
     font-size: 14px;
-    /* The timeline's 2 roles, mixed from the quiet text and the ground so they follow any theme: 75% holds the
-       pending ring at 3:1 or more, and 60% keeps the connector quieter, at about 2.5:1. */
+    /* The timeline's 2 roles, mixed from the quiet text and the ground: in the light test theme and the dark
+       default, 75% holds the pending ring at 3:1 or more, and 60% keeps the connector at about 2.5:1. */
     --td-ring: color-mix(in srgb, var(--muted) 75%, var(--bg));
     --td-connector: color-mix(in srgb, var(--muted) 60%, var(--bg));
 }
