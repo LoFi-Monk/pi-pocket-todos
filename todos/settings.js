@@ -51,6 +51,10 @@ export default function setupSettings(pocket) {
      */
     function SettingsSheet() {
         const [state, setState] = useState(value);
+        // The cap field while the person edits it: the text they typed, so an empty or half-typed number stays
+        // visible until blur, when an invalid one falls back to the stored cap.
+        const [capEditing, setCapEditing] = useState(false);
+        const [capDraft, setCapDraft] = useState("");
 
         useEffect(() => {
             setState(value);
@@ -114,17 +118,23 @@ export default function setupSettings(pocket) {
                     type="number"
                     min="1"
                     max="50"
-                    value=${state.cap}
-                    onChange=${(event) => {
-                        const cap = Number(event.currentTarget.value);
+                    value=${capEditing ? capDraft : String(state.cap)}
+                    onFocus=${() => {
+                        setCapDraft(String(state.cap));
+                        setCapEditing(true);
+                    }}
+                    onInput=${(event) => {
+                        const text = event.currentTarget.value;
+                        const cap = Number(text);
 
+                        setCapDraft(text);
+
+                        // A whole number in range is saved as it is typed; an empty or out-of-range field waits.
                         if (Number.isInteger(cap) && cap >= 1 && cap <= 50) {
                             save({ cap });
-                        } else {
-                            // Not a cap the server would take: show the stored one again.
-                            event.currentTarget.value = String(state.cap);
                         }
                     }}
+                    onBlur=${() => setCapEditing(false)}
                 />
             </label>
             <label class="td-setting">

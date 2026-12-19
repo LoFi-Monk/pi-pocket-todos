@@ -73,6 +73,9 @@ const progressOf = (tasks) => {
     return { done, total, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
 };
 
+/** The hint the overview gear carries when the page has no session: settings are per session (R27). */
+const NO_SESSION_HINT = "Open a session to change its task settings";
+
 export default function setupOverview(pocket) {
     const { html, useEffect, useState, Icon } = pocket;
     // The settings sheet and the session's settings, which the panel already set up when it loaded first.
@@ -107,10 +110,18 @@ export default function setupOverview(pocket) {
     /** The page: a row for each session with a task list, its progress, and its tasks under a chevron. */
     function Overview() {
         const [state, setState] = useState(shown);
+        // The settings of the session the tab shows: the gear follows its conversation as the route changes.
+        const [settingsState, setSettingsState] = useState(settings.current());
         const [filter, setFilter] = useState("all");
         const [sort, setSort] = useState("newest");
         // Folded by default: the page is a list of sessions, and each task list opens on demand.
         const [unfolded, setUnfolded] = useState(() => new Set());
+
+        useEffect(() => {
+            setSettingsState(settings.current());
+
+            return settings.subscribe(setSettingsState);
+        }, []);
 
         useEffect(() => {
             setState(shown);
@@ -241,6 +252,9 @@ export default function setupOverview(pocket) {
             </ul>`;
         }
 
+        // The settings sheet saves to the session the tab shows, so with none shown the gear has nothing to save to.
+        const sessionShown = settingsState.conversation !== null;
+
         return html`<div class="td-overview">
             <div class="td-overview-bar">
                 ${
@@ -255,11 +269,13 @@ export default function setupOverview(pocket) {
                               ${state.badge === "∞" ? " · an uncapped run" : ""}
                           </p>`
                 }
+                ${sessionShown ? null : html`<span class="td-gear-hint muted small">${NO_SESSION_HINT}</span>`}
                 <button
                     class="td-gear"
                     type="button"
-                    aria-label="Tasks settings"
-                    title="Tasks settings"
+                    aria-label=${sessionShown ? "Tasks settings" : NO_SESSION_HINT}
+                    title=${sessionShown ? "Tasks settings" : NO_SESSION_HINT}
+                    disabled=${!sessionShown}
                     onClick=${() => settings.open()}
                 >
                     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d=${GEAR} /></svg>

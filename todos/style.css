@@ -441,6 +441,21 @@
     color: var(--text);
 }
 
+/* No session shown: the gear cannot save, so it looks off and the hint beside it says why. */
+.td-gear:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.td-gear:disabled:hover {
+    background: none;
+    color: var(--muted);
+}
+
+.td-gear-hint {
+    text-align: right;
+}
+
 .td-gear svg {
     display: block;
     fill: none;

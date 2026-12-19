@@ -42,13 +42,14 @@ const PAGE = `<!doctype html>
 
             const html = htm.bind(h);
 
-            const conversation = 7;
+            let conversation = 7;
             const lists = new Map([[conversation, { items: [{ text: "one", status: "pending" }], rev: 0 }]]);
             const gates = new Map();
             const settings = new Map([[conversation, { gate: true, overview: true, cap: 5, uncapped: false }]]);
             const settingsWrites = [];
             const opened = [];
             const handlers = new Map();
+            const conversationListeners = [];
             let panelSpec = null;
             let sheetSpec = null;
             let pageSpec = null;
@@ -115,7 +116,10 @@ const PAGE = `<!doctype html>
                 Loader: () => h("span", { class: "loader" }, "loading"),
                 style: () => {},
                 conversationId: () => conversation,
-                onConversation: (listener) => listener(conversation),
+                onConversation: (listener) => {
+                    conversationListeners.push(listener);
+                    listener(conversation);
+                },
                 on: (name, handler) => handlers.set(name, handler),
                 api,
                 panel: (spec) => {
@@ -157,6 +161,12 @@ const PAGE = `<!doctype html>
             window.__settingsWrites = settingsWrites;
             window.__railRemoved = () => railRemoved;
             window.__fire = (name, data) => handlers.get(name)?.(data);
+            // The tab's route changes: the app calls each onConversation listener with the new id, null on Home.
+            window.__setConversation = (id) => {
+                conversation = id;
+
+                for (const listener of conversationListeners) listener(id);
+            };
         </script>
     </body>
 </html>
@@ -274,6 +284,77 @@ it("opens the sheet from each gear, saves a toggle, and follows a published even
     await page.waitForFunction(() => (window as any).__railRemoved() === true);
 
     // A throw in a module would show here, not as a silent missing control.
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("saves a new Default cap from the sheet and shows it again after blur", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    // The panel gear, in a session view: the cap field takes a new number and the route stores it.
+    await page.click("#panel .td-gear");
+    await page.fill(".td-setting-cap", "9");
+    await page.waitForFunction(() => (window as any).__settings()?.cap === 9);
+    assert.deepEqual(await page.evaluate(() => (window as any).__settingsWrites.at(-1)), {
+        conversation: 7,
+        gate: true,
+        overview: true,
+        cap: 9,
+        uncapped: false,
+    });
+
+    // The field can be cleared while typing: it stays empty until blur, then shows the stored cap again.
+    await page.fill(".td-setting-cap", "");
+    assert.equal(await page.inputValue(".td-setting-cap"), "");
+    await page.locator(".td-setting-cap").blur();
+    assert.equal(await page.inputValue(".td-setting-cap"), "9");
+
+    // Reopening the sheet (a new focus and read) still shows the saved number.
+    await page.click("#panel .td-gear");
+    await page.focus(".td-setting-cap");
+    assert.equal(await page.inputValue(".td-setting-cap"), "9");
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("disables the overview gear with a hint when no session is shown, and enables it with one", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    // A session is shown: the gear works as before and there is no hint.
+    assert.equal(await page.isDisabled("#overview .td-gear"), false);
+    assert.equal(await page.locator("#overview .td-gear-hint").count(), 0);
+
+    // No session (the Home page): the gear is disabled and the hint is readable beside it.
+    await page.evaluate(() => (window as any).__setConversation(null));
+    await page.waitForFunction(
+        () => (document.querySelector("#overview .td-gear") as HTMLButtonElement | null)?.disabled === true,
+    );
+    assert.equal(
+        (await page.textContent("#overview .td-gear-hint"))?.trim(),
+        "Open a session to change its task settings",
+    );
+    assert.equal(await page.getAttribute("#overview .td-gear", "title"), "Open a session to change its task settings");
+
+    // A session again: the gear comes back and the hint goes.
+    await page.evaluate(() => (window as any).__setConversation(7));
+    await page.waitForFunction(
+        () => (document.querySelector("#overview .td-gear") as HTMLButtonElement | null)?.disabled === false,
+    );
+    assert.equal(await page.locator("#overview .td-gear-hint").count(), 0);
+
     assert.deepEqual(failures, []);
 
     await page.close();
