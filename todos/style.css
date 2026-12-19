@@ -1,7 +1,10 @@
 .td-panel {
+    /* The panel's gap, and the tighter one the footer keeps around the Add field. */
+    --td-gap: 12px;
+    --td-footer-gap: 4px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--td-gap);
     box-sizing: border-box;
     /* The panel's body gives the padding; this fills it, so the field to add a task sits at its bottom. */
     min-height: 100%;
@@ -346,8 +349,8 @@
     gap: 6px 14px;
     /* The row takes the free space, so the footer stays at the panel's bottom with a short list. */
     margin-top: auto;
-    /* The panel's 12 px gap less 8 gives the footer's 4 px above the field. */
-    margin-bottom: -8px;
+    /* The panel's gap, less what the footer keeps: the field sits 4 px under this row. */
+    margin-bottom: calc(var(--td-footer-gap) - var(--td-gap));
     font-size: 12px;
 }
 
@@ -358,7 +361,7 @@
 
 /* The gate row sits 4 px under the field, not the panel's 12. */
 .td-add + .td-gate {
-    margin-top: -8px;
+    margin-top: calc(var(--td-footer-gap) - var(--td-gap));
 }
 
 .td-overview {

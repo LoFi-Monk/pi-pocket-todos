@@ -758,15 +758,20 @@ it("keeps the footer tight: Clear directly above Add, 4 px gaps, and Add at the 
 
     // The footer is tighter than the panel's 12 px: 4 above the field, 4 below it.
     const gaps = await page.evaluate(() => {
-        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+        const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
+        const clear = box(".td-clear");
+        const add = box(".td-add");
+        const gate = box(".td-gate");
 
-        return {
-            above: box(".td-add").top - box(".td-clear").bottom,
-            below: box(".td-gate").top - box(".td-add").bottom,
-        };
+        if (clear === null || add === null || gate === null) return null;
+
+        return { above: add.top - clear.bottom, below: gate.top - add.bottom };
     });
 
-    assert.deepEqual({ above: Math.round(gaps.above), below: Math.round(gaps.below) }, { above: 4, below: 4 });
+    assert.notEqual(gaps, null, "the clear row, the Add form and the gate row are all drawn");
+    // Layout can leave a fraction of a pixel: half a pixel of tolerance, not a whole one.
+    assert.ok(Math.abs(gaps!.above - 4) <= 0.5, `the gap above Add is ${gaps!.above}, not 4`);
+    assert.ok(Math.abs(gaps!.below - 4) <= 0.5, `the gap below Add is ${gaps!.below}, not 4`);
 
     // Empty the list: Clear goes away, and Add keeps the bottom: only the gate row and its 4 px gap stay under it.
     await page.click(".td-clear-tasks");
@@ -774,14 +779,22 @@ it("keeps the footer tight: Clear directly above Add, 4 px gaps, and Add at the 
     await page.waitForSelector(".td-clear", { state: "detached" });
 
     const footer = await page.evaluate(() => {
-        const panel = document.querySelector(".td-panel")!.getBoundingClientRect();
-        const add = document.querySelector(".td-add")!.getBoundingClientRect();
-        const gate = document.querySelector(".td-gate")!.getBoundingClientRect();
+        const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
+        const panel = box(".td-panel");
+        const add = box(".td-add");
+        const gate = box(".td-gate");
 
-        return { belowAdd: Math.round(panel.bottom - add.bottom), gateBlock: Math.round(gate.height) + 4 };
+        if (panel === null || add === null || gate === null) return null;
+
+        // Both sides are unrounded geometry: what sits under Add, against the gate row and its 4 px gap.
+        return { belowAdd: panel.bottom - add.bottom, gateBlock: gate.height + 4 };
     });
 
-    assert.equal(footer.belowAdd, footer.gateBlock);
+    assert.notEqual(footer, null, "the panel, the Add form and the gate row are all drawn");
+    assert.ok(
+        Math.abs(footer!.belowAdd - footer!.gateBlock) <= 0.5,
+        `only the gate row and its 4 px gap stay under Add: ${footer!.belowAdd} against ${footer!.gateBlock}`,
+    );
     assert.deepEqual(failures, []);
 
     await page.close();
