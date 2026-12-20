@@ -774,6 +774,16 @@
     width: 72px;
 }
 
+/* The status item is a tap target too: the app draws it on a 16 px line, so the Tasks item takes the 44 px
+   minimum itself. The module in the selector keeps every other extension's item at its own size. */
+.status-line button.ext-status[data-module="todos"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+}
+
 /* On a touch screen every small control gets the 44 px target; a fine pointer keeps the compact sizes. */
 @media (pointer: coarse) {
     .td-link,
