@@ -3,3 +3,9 @@ screenshots/
 board/
 .typecheck/
 tsconfig.typecheck.json
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# trail build writes it to keep graft/ greppable; it stays on disk, untracked.
+.ignore
