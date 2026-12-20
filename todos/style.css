@@ -756,11 +756,14 @@
     font-size: 14px;
 }
 
+/* One setting: its name and hint on the left, its control on the right. 44 px tall, so a row is a tap target even
+   when its control is small. */
 .td-setting {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+    min-height: 44px;
 }
 
 /* A setting's name, and its hint under it. */
@@ -770,12 +773,114 @@
     gap: 2px;
 }
 
+/* The design system's checkbox: the input draws the 18 px box, and the mark beside it the tick, because Safari
+   gives an input no pseudo-elements. */
+.td-setting-check {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+}
+
+.td-setting-check input[type="checkbox"] {
+    appearance: none;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 2px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--card);
+    cursor: pointer;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease;
+}
+
+/* Checked is the accent fill; an unchecked box takes the accent line on hover, as the specimen does. */
+.td-setting-check input[type="checkbox"]:checked {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.td-setting-check:hover input[type="checkbox"]:not(:checked) {
+    border-color: var(--accent);
+}
+
+.td-setting-check input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* The tick: a 4 x 8 px corner of the right and bottom border, turned 45 degrees, in the ink that reads on the fill. */
+.td-setting-check-mark {
+    position: absolute;
+    top: 3px;
+    left: 7px;
+    width: 4px;
+    height: 8px;
+    border: solid var(--accent-ink);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    opacity: 0;
+    /* The input under it takes the tap. */
+    pointer-events: none;
+}
+
+.td-setting-check input:checked + .td-setting-check-mark {
+    opacity: 1;
+}
+
+/* A number reads as a small value, not a text box: 56 x 32 px with right-aligned tabular digits, so it does not
+   move as it changes. */
 .td-setting input[type="number"] {
-    width: 72px;
+    box-sizing: border-box;
+    width: 56px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    text-align: right;
+    appearance: textfield;
+    transition: border-color 140ms ease;
+}
+
+/* The spinner would take the room of the digits. */
+.td-setting input[type="number"]::-webkit-outer-spin-button,
+.td-setting input[type="number"]::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+.td-setting input[type="number"]:hover {
+    border-color: var(--line-strong);
+}
+
+.td-setting input[type="number"]:focus-visible {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+/* The sheet frame is the app's, but this sheet asks for a 44 px close at every pointer. The :has() keeps the rule
+   on the sheet that holds the settings, and the label names the close alone: no other sheet or head action grows. */
+.sheet:has(.td-settings) .sheet-head > .icon-button[aria-label="Close"] {
+    width: 44px;
+    height: 44px;
 }
 
 /* On a touch screen every small control gets the 44 px target; a fine pointer keeps the compact sizes. */
 @media (pointer: coarse) {
+    /* A touch screen lifts the fields to 16 px, so iOS never zooms into one. */
+    .td-setting input[type="number"] {
+        font-size: 16px;
+    }
+
     .td-link,
     .td-gate-row {
         min-height: 44px;

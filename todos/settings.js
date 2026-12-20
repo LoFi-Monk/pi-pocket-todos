@@ -86,30 +86,31 @@ export default function setupSettings(pocket) {
             );
         };
 
+        /**
+         * A checkbox in the design system's look: the input draws the 18 px box, and the tick beside it is a span,
+         * because Safari gives an input no pseudo-elements. The class stays on the input, where the app and the tests
+         * find it.
+         */
+        const Check = (className, checked, onChange) =>
+            html`<span class="td-setting-check">
+                <input class=${className} type="checkbox" checked=${checked} onChange=${onChange} />
+                <span class="td-setting-check-mark" aria-hidden="true"></span>
+            </span>`;
+
         return html`<div class="td-settings">
             <label class="td-setting">
                 <span>
                     Persist
                     <span class="muted small">Show the gate and let it continue a run.</span>
                 </span>
-                <input
-                    class="td-setting-gate"
-                    type="checkbox"
-                    checked=${state.gate}
-                    onChange=${(event) => save({ gate: event.currentTarget.checked })}
-                />
+                ${Check("td-setting-gate", state.gate, (event) => save({ gate: event.currentTarget.checked }))}
             </label>
             <label class="td-setting">
                 <span>
                     Task overview
                     <span class="muted small">Show the overview page and its rail button.</span>
                 </span>
-                <input
-                    class="td-setting-overview"
-                    type="checkbox"
-                    checked=${state.overview}
-                    onChange=${(event) => save({ overview: event.currentTarget.checked })}
-                />
+                ${Check("td-setting-overview", state.overview, (event) => save({ overview: event.currentTarget.checked }))}
             </label>
             <label class="td-setting">
                 <span>
@@ -145,12 +146,7 @@ export default function setupSettings(pocket) {
                     Default uncapped
                     <span class="muted small">A new gate run has no cap until the person changes it.</span>
                 </span>
-                <input
-                    class="td-setting-uncapped"
-                    type="checkbox"
-                    checked=${state.uncapped}
-                    onChange=${(event) => save({ uncapped: event.currentTarget.checked })}
-                />
+                ${Check("td-setting-uncapped", state.uncapped, (event) => save({ uncapped: event.currentTarget.checked }))}
             </label>
             <label class="td-setting">
                 <span>

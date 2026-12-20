@@ -20,6 +20,55 @@ const PAGE = `<!doctype html>
     <head>
         <meta charset="utf-8" />
         <title>todos settings</title>
+        <link rel="stylesheet" href="/todos/style.css" />
+        <style>
+            /* The app's own reset and theme variables, so the sheet's computed style is the one the app gives it. */
+            * {
+                box-sizing: border-box;
+            }
+            :root {
+                --bg: #ffffff;
+                --text: #222222;
+                --muted: #666666;
+                --line: #dddddd;
+                --line-strong: #bbbbbb;
+                --card: #f4f4f4;
+                --ok: #228877;
+                --warn: #bb8800;
+                --err: #cc3333;
+                --accent: #3366cc;
+                --accent-ink: #ffffff;
+                --spark: #ad8ee6;
+            }
+            /* The app's default dark theme (Pocket on Tokyo Night). */
+            :root[data-mode="dark"] {
+                --bg: #1a1b26;
+                --text: #c0caf5;
+                --muted: #8389a8;
+                --line: #2d2e3d;
+                --line-strong: #3f4254;
+                --card: #20212d;
+                --ok: #9ece6a;
+                --warn: #e0af68;
+                --err: #f7768e;
+                --accent: #7aa2f7;
+                --accent-ink: #1a1b26;
+                --spark: #ad8ee6;
+            }
+            /* The app's sheet frame: the head with its close button, 34 px on a fine pointer. */
+            .sheet-head {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 0 10px 0 20px;
+            }
+            .sheet-head > .icon-button {
+                width: 34px;
+                height: 34px;
+                padding: 0;
+                border: 0;
+            }
+        </style>
         <script type="importmap">
             {
                 "imports": {
@@ -32,7 +81,19 @@ const PAGE = `<!doctype html>
     </head>
     <body>
         <div id="panel"></div>
-        <div id="sheet"></div>
+        <div class="sheet" id="frame">
+            <header class="sheet-head">
+                <h2>Tasks settings</h2>
+                <button class="icon-button" id="close" aria-label="Close">x</button>
+            </header>
+            <div id="sheet"></div>
+        </div>
+        <div class="sheet" id="other-frame">
+            <header class="sheet-head">
+                <h2>Another sheet</h2>
+                <button class="icon-button" id="other-close" aria-label="Close">x</button>
+            </header>
+        </div>
         <div id="overview"></div>
         <script type="module">
             import { h, render } from "preact";
@@ -186,6 +247,7 @@ const PAGE = `<!doctype html>
 const folder = join(import.meta.dirname, "..", "..");
 const served = new Map<string, { file: string; type: string }>([
     ["/todos/index.js", { file: join(folder, "todos", "index.js"), type: "text/javascript" }],
+    ["/todos/style.css", { file: join(folder, "todos", "style.css"), type: "text/css" }],
     ["/todos/settings.js", { file: join(folder, "todos", "settings.js"), type: "text/javascript" }],
     ["/todos/overview.js", { file: join(folder, "todos", "overview.js"), type: "text/javascript" }],
     [
@@ -403,4 +465,101 @@ it("disables the overview gear with a hint when no session is shown, and enables
     assert.deepEqual(failures, []);
 
     await page.close();
+});
+
+it("draws the design system's checkbox, 56x32 number fields, and 44 px rows, in light and dark", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    const read = (selector: string, property: string) =>
+        page.evaluate(
+            ([selector, property]) =>
+                getComputedStyle(document.querySelector(selector) as Element).getPropertyValue(property),
+            [selector, property] as [string, string],
+        );
+    // A colour changes with a transition, so the test waits for the value it expects instead of reading mid-way.
+    const waitsFor = (selector: string, property: string, expected: string) =>
+        page.waitForFunction(
+            ([selector, property, expected]) =>
+                getComputedStyle(document.querySelector(selector) as Element).getPropertyValue(property) === expected,
+            [selector, property, expected] as [string, string, string],
+        );
+    const box = async (selector: string) => {
+        const found = await page.locator(selector).first().boundingBox();
+
+        return found && { width: Math.round(found.width), height: Math.round(found.height) };
+    };
+
+    // Every row is a 44 px target, whatever its control.
+    for (const row of await page.locator(".td-setting").all()) {
+        const found = await row.boundingBox();
+
+        assert.ok(found && found.height >= 44, `a setting row is ${found?.height} tall, under 44`);
+    }
+
+    // The checkbox is the design system's, not the browser's: an 18 px box, accent-filled when checked, with a tick.
+    assert.deepEqual(await box(".td-setting-gate"), { width: 18, height: 18 });
+    assert.equal(await read(".td-setting-gate", "appearance"), "none");
+    assert.equal(await read(".td-setting-gate", "background-color"), "rgb(51, 102, 204)");
+    assert.equal(await read(".td-setting-gate", "border-top-color"), "rgb(51, 102, 204)");
+    assert.equal(await read(".td-setting-gate + .td-setting-check-mark", "opacity"), "1");
+    // Unchecked: the quiet surface with the strong line, and no tick.
+    assert.equal(await read(".td-setting-uncapped", "background-color"), "rgb(244, 244, 244)");
+    assert.equal(await read(".td-setting-uncapped", "border-top-color"), "rgb(187, 187, 187)");
+    assert.equal(await read(".td-setting-uncapped + .td-setting-check-mark", "opacity"), "0");
+
+    // The number fields are 56 x 32 px, right-aligned, with tabular figures.
+    assert.deepEqual(await box(".td-setting-cap"), { width: 56, height: 32 });
+    assert.deepEqual(await box(".td-setting-clean"), { width: 56, height: 32 });
+    assert.equal(await read(".td-setting-cap", "text-align"), "right");
+    assert.equal(await read(".td-setting-cap", "font-variant-numeric"), "tabular-nums");
+
+    // Hover takes the strong line; focus draws the accent ring.
+    await page.hover(".td-setting-cap");
+    await waitsFor(".td-setting-cap", "border-top-color", "rgb(187, 187, 187)");
+    await page.focus(".td-setting-cap");
+    await waitsFor(".td-setting-cap", "border-top-color", "rgb(51, 102, 204)");
+    assert.equal(await read(".td-setting-cap", "outline-style"), "solid");
+    assert.equal(await read(".td-setting-cap", "outline-color"), "rgb(51, 102, 204)");
+
+    // The sheet's close is the app's, but this sheet gives it a 44 px target at every pointer; another sheet keeps
+    // the app's 34 px.
+    assert.deepEqual(await box("#close"), { width: 44, height: 44 });
+    assert.deepEqual(await box("#other-close"), { width: 34, height: 34 });
+
+    // Dark mode: the same look on the ink ground, from the dark accent, ink and line.
+    await page.evaluate(() => {
+        document.documentElement.dataset.mode = "dark";
+    });
+    await waitsFor(".td-setting-gate", "background-color", "rgb(122, 162, 247)");
+    assert.equal(await read(".td-setting-gate + .td-setting-check-mark", "border-right-color"), "rgb(26, 27, 38)");
+    await waitsFor(".td-setting-uncapped", "border-top-color", "rgb(63, 66, 84)");
+    assert.equal(await read(".td-setting-uncapped", "background-color"), "rgb(32, 33, 45)");
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("lifts the settings fields to 16 px on a touch screen", async () => {
+    // A phone: 390 x 844 with a touch screen, so the pointer is coarse and iOS would zoom into a smaller field.
+    const phone = await browser!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await phone.newPage();
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    const fontSize = (selector: string) =>
+        page.evaluate((selector) => getComputedStyle(document.querySelector(selector) as Element).fontSize, selector);
+
+    assert.equal(await fontSize(".td-setting-cap"), "16px");
+    assert.equal(await fontSize(".td-setting-clean"), "16px");
+
+    await phone.close();
 });
