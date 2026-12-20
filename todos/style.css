@@ -496,7 +496,6 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-    overflow-wrap: anywhere;
 }
 
 /* The session id as a pill: muted, compact, and inside the row button, so a tap on it opens the session too. */

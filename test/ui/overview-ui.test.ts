@@ -35,6 +35,19 @@ const PAGE = `<!doctype html>
                 --accent: #3366cc;
                 --spark: #ad8ee6;
             }
+            /* The app's sheet frame: the head with its close button, 34 px on a fine pointer. */
+            .sheet-head {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 0 10px 0 20px;
+            }
+            .sheet-head > .icon-button {
+                width: 34px;
+                height: 34px;
+                padding: 0;
+                border: 0;
+            }
         </style>
         <script type="importmap">
             {
@@ -47,6 +60,13 @@ const PAGE = `<!doctype html>
         </script>
     </head>
     <body>
+        <div class="sheet" id="frame">
+            <header class="sheet-head">
+                <h2>Tasks settings</h2>
+                <button class="icon-button" id="close" aria-label="Close">x</button>
+            </header>
+            <div id="sheet"></div>
+        </div>
         <div id="root"></div>
         <script type="module">
             import { h, render } from "preact";
@@ -158,6 +178,8 @@ const PAGE = `<!doctype html>
 
             setup(pocket);
             render(h(pageSpec.component, {}), document.getElementById("root"));
+            // The settings sheet the app frame holds: its close button is the 44 px target the card lists.
+            render(h(window.__sheet.component, {}), document.getElementById("sheet"));
 
             window.__page = pageSpec;
             window.__opened = opened;
@@ -710,6 +732,9 @@ it("keeps a 736 px reading measure, 44 px controls, and a title at 2 lines on a 
             assert.ok(box.width >= 44 && box.height >= 44, `${selector} is ${box.width}x${box.height}`);
         }
     }
+
+    // The settings sheet's close is the app's 34 px button, grown to 44 by this sheet's own rule.
+    assert.deepEqual(await boxes("#close"), [{ width: 44, height: 44 }]);
 
     // The chips are sm text, not the xs a count takes.
     assert.equal(
