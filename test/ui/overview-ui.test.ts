@@ -95,7 +95,13 @@ const PAGE = `<!doctype html>
                 useEffect,
                 useState,
                 Loader: () => h("span", { class: "loader" }, "loading"),
-                Icon: (props) => h("svg", { "data-icon-path": props.path ?? "", "data-icon-name": props.name ?? "" }),
+                Icon: (props) =>
+                    h("svg", {
+                        width: props.size ?? 18,
+                        height: props.size ?? 18,
+                        "data-icon-path": props.path ?? "",
+                        "data-icon-name": props.name ?? "",
+                    }),
                 style: (path) => styles.push(path),
                 conversationId: () => 7,
                 onConversation: (listener) => listener(7),
@@ -636,6 +642,102 @@ it("filters by All, Unfinished, Done, sorts Newest and Oldest, and pins an uncap
         await press("Filter", filter);
         assert.equal((await order())[0], 9, `uncapped not first under ${filter}`);
     }
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("keeps a 736 px reading measure, 44 px controls, and a title at 2 lines on a phone", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    // A desktop window: the reading measure is the column's, never the whole window.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(base);
+    await page.waitForSelector(".td-overview-row");
+
+    // A finished row draws Clear finished, and a title longer than 2 lines proves the clamp on the phone.
+    const longTitle = "Fix the stale write notice when a list changes under a clear action";
+    await page.evaluate((title) => {
+        (window as any).__answer = {
+            rows: [
+                {
+                    session: 7,
+                    title,
+                    tasks: [{ text: "one", status: "done" }],
+                    unfinished: 0,
+                    uncapped: false,
+                    updatedAt: 100,
+                    state: "clipboard-check",
+                    rev: 3,
+                },
+            ],
+            badge: 0,
+        };
+        (window as any).__fire("todos");
+    }, longTitle);
+    await page.waitForFunction(
+        () =>
+            document.querySelectorAll(".td-overview-row").length === 1 &&
+            document.querySelectorAll(".td-overview-clear").length === 1,
+    );
+
+    // At 1280 px the column and its list stay in the reading measure.
+    const width = (selector: string) =>
+        page.evaluate(
+            (selector) => (document.querySelector(selector) as HTMLElement).getBoundingClientRect().width,
+            selector,
+        );
+    for (const selector of [".td-overview", ".td-overview-list"]) {
+        assert.ok((await width(selector)) <= 736, `${selector} is ${await width(selector)} wide, over 736`);
+    }
+
+    // Every control the card lists is a 44 px target, in both directions.
+    const boxes = (selector: string) =>
+        page.$$eval(selector, (nodes) =>
+            nodes.map((node) => {
+                const box = (node as HTMLElement).getBoundingClientRect();
+
+                return { width: Math.round(box.width), height: Math.round(box.height) };
+            }),
+        );
+    for (const selector of [".td-chip", ".td-overview-chevron", ".td-gear", ".td-overview-clear"]) {
+        const found = await boxes(selector);
+        assert.ok(found.length > 0, `${selector} is not drawn`);
+        for (const box of found) {
+            assert.ok(box.width >= 44 && box.height >= 44, `${selector} is ${box.width}x${box.height}`);
+        }
+    }
+
+    // The chips are sm text, not the xs a count takes.
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-chip") as Element).fontSize),
+        "14px",
+    );
+
+    // A phone: the long title wraps to 2 lines and is cut there, instead of the 1-line ellipsis.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const title = await page.evaluate(() => {
+        const node = document.querySelector(".td-overview-title") as HTMLElement;
+        // One line of the same inherited text, measured by the browser: no line-height is assumed. The probe goes
+        // on the page's column, not beside the title, where the clamped title would leave it no width.
+        const probe = document.createElement("span");
+        probe.textContent = "one line";
+        document.querySelector(".td-overview")!.appendChild(probe);
+        const lineHeight = probe.getBoundingClientRect().height;
+        probe.remove();
+
+        return {
+            text: node.textContent,
+            clamp: (getComputedStyle(node) as any).webkitLineClamp as string,
+            lines: Math.round(node.getBoundingClientRect().height / lineHeight),
+        };
+    });
+    assert.equal(title.text, longTitle);
+    assert.equal(title.clamp, "2");
+    assert.equal(title.lines, 2);
 
     assert.deepEqual(failures, []);
 

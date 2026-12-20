@@ -386,6 +386,10 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    /* A reading measure, not the whole window: the app centers its own transcript the same way. */
+    width: 100%;
+    max-width: 736px;
+    margin-inline: auto;
     color: var(--text);
     font-size: 14px;
 }
@@ -421,7 +425,11 @@
     flex: none;
     display: flex;
     align-items: center;
-    padding: 0 6px;
+    justify-content: center;
+    /* The fold is a 44 px target even though the icon in it is 14. */
+    box-sizing: border-box;
+    width: 44px;
+    padding: 0;
     border: 0;
     border-radius: 10px 0 0 10px;
     background: none;
@@ -483,9 +491,12 @@
 
 .td-overview-title {
     font-weight: 600;
+    /* 2 lines, then an ellipsis: a session title is longer than a row and still worth reading. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 /* The session id as a pill: muted, compact, and inside the row button, so a tap on it opens the session too. */
@@ -634,6 +645,11 @@
 .td-overview-clear {
     flex: none;
     align-self: center;
+    display: inline-flex;
+    align-items: center;
+    /* A word is short: the row's 44 px target comes from the height. */
+    box-sizing: border-box;
+    min-height: 44px;
     margin-right: 10px;
     padding: 2px 4px;
     border: 0;
@@ -668,13 +684,17 @@
 }
 
 .td-chip {
-    padding: 3px 8px;
+    /* A chip is a control, not a label: 44 px in both directions and the sm text size. */
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
     border: 0;
     border-radius: 6px;
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 12px;
+    font-size: 14px;
     cursor: pointer;
 }
 
