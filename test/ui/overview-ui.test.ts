@@ -19,6 +19,23 @@ const PAGE = `<!doctype html>
     <head>
         <meta charset="utf-8" />
         <title>todos overview</title>
+        <link rel="stylesheet" href="/todos/style.css" />
+        <style>
+            /* The app's theme variables, so the timeline's computed style is the one the app gives it. */
+            :root {
+                --bg: #ffffff;
+                --text: #222222;
+                --muted: #666666;
+                --line: #dddddd;
+                --line-strong: #bbbbbb;
+                --card: #f4f4f4;
+                --ok: #228877;
+                --warn: #bb8800;
+                --err: #cc3333;
+                --accent: #3366cc;
+                --spark: #ad8ee6;
+            }
+        </style>
         <script type="importmap">
             {
                 "imports": {
@@ -48,8 +65,9 @@ const PAGE = `<!doctype html>
                         tasks: [
                             { text: "one", status: "done" },
                             { text: "two", status: "active" },
+                            { text: "four", status: "pending" },
                         ],
-                        unfinished: 1,
+                        unfinished: 2,
                         uncapped: true,
                         updatedAt: 100,
                         state: "clipboard-clock",
@@ -150,6 +168,7 @@ const folder = join(import.meta.dirname, "..", "..");
 const served = new Map<string, { file: string; type: string }>([
     ["/todos/overview.js", { file: join(folder, "todos", "overview.js"), type: "text/javascript" }],
     ["/todos/settings.js", { file: join(folder, "todos", "settings.js"), type: "text/javascript" }],
+    ["/todos/style.css", { file: join(folder, "todos", "style.css"), type: "text/css" }],
     [
         "/vendor/preact.mjs",
         { file: join(pocketRoot, "node_modules", "preact", "dist", "preact.mjs"), type: "text/javascript" },
@@ -237,28 +256,74 @@ it("shows the rows and their icons, the ∞ badge, a folded list with a progress
     assert.equal(paths.length, 2);
     assert.ok(paths[0] && paths[1] && paths[0] !== paths[1]);
 
-    // Each row's progress: 1 of 2 done and 0 of 1, as the bar's width, a percent and a fraction.
+    // Each row's progress: 1 of 3 done and 0 of 1, as the bar's width, a percent and a fraction.
     assert.deepEqual(await page.$$eval(".td-overview-percent", (nodes) => nodes.map((n) => n.textContent)), [
-        "50%",
+        "33%",
         "0%",
     ]);
     assert.deepEqual(await page.$$eval(".td-overview-fraction", (nodes) => nodes.map((n) => n.textContent)), [
-        "1/2",
+        "1/3",
         "0/1",
     ]);
     assert.deepEqual(
         await page.$$eval(".td-overview-track .td-fill", (nodes) => nodes.map((n) => (n as HTMLElement).style.width)),
-        ["50%", "0%"],
+        ["33%", "0%"],
     );
 
     // The tasks are folded at first, and the chevron opens them without opening the session.
     assert.equal(await page.locator(".td-overview-task").count(), 0);
     assert.equal(await page.locator(".td-overview-chevron").first().getAttribute("aria-expanded"), "false");
     await page.click(".td-overview-chevron");
-    assert.deepEqual(await page.$$eval(".td-overview-task", (nodes) => nodes.map((n) => n.textContent.trim())), [
-        "✓ one",
-        "> two",
+    // The unfolded tasks are the panel's timeline: a circle per task, never a check or > text prefix.
+    assert.deepEqual(await page.$$eval(".td-overview-task", (nodes) => nodes.map((n) => n.className)), [
+        "td-overview-task td-done",
+        "td-overview-task td-active",
+        "td-overview-task td-pending",
     ]);
+    assert.deepEqual(await page.$$eval(".td-overview-marker", (nodes) => nodes.map((n) => n.textContent)), [
+        "✓",
+        "",
+        "",
+    ]);
+    assert.deepEqual(await page.$$eval(".td-overview-task-text", (nodes) => nodes.map((n) => n.textContent)), [
+        "Done: one",
+        "Active: two",
+        "four",
+    ]);
+    // The status words are for a screen reader only, and the now badge marks the active stop, once.
+    assert.deepEqual(await page.$$eval(".td-sr", (nodes) => nodes.map((n) => n.textContent)), ["Done: ", "Active: "]);
+    assert.equal(await page.locator(".td-overview-task.td-active .td-now").count(), 1);
+    assert.equal(await page.locator(".td-now").count(), 1);
+    // Done is the success circle; its connector is solid, the steps ahead stay dotted, and the last ends the path.
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-overview-marker")!).backgroundColor),
+        "rgb(34, 136, 119)",
+    );
+    assert.deepEqual(
+        await page.$$eval(".td-overview-task", (nodes) =>
+            nodes.map((n) => getComputedStyle(n, "::before").borderLeftStyle),
+        ),
+        ["solid", "dotted", "dotted"],
+    );
+    assert.equal(
+        await page.evaluate(
+            () => getComputedStyle(document.querySelector(".td-overview-task:last-child")!, "::before").content,
+        ),
+        "none",
+    );
+    // The list is a grid of 4 px rows, indented 8 px from the card's edge, like the design.
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-overview-tasks")!).display),
+        "grid",
+    );
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-overview-tasks")!).marginLeft),
+        "8px",
+    );
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-overview-task")!).padding),
+        "4px",
+    );
     assert.equal(await page.locator(".td-overview-chevron").first().getAttribute("aria-expanded"), "true");
     assert.deepEqual(await page.evaluate(() => (window as any).__opened), []);
 

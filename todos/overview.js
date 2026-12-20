@@ -271,14 +271,24 @@ export default function setupOverview(pocket) {
                 ${
                     open
                         ? html`<ul class="td-overview-tasks">
-                              ${row.tasks.map(
-                                  (task) =>
-                                      html`<li class=${`td-overview-task td-${task.status}`}>
-                                          ${task.status === "done" ? "✓ " : task.status === "active" ? "> " : ""}${
-                                              task.text
-                                          }
-                                      </li>`,
-                              )}
+                              ${row.tasks.map((task) => {
+                                  const word =
+                                      task.status === "done" ? "Done: " : task.status === "active" ? "Active: " : "";
+
+                                  return html`<li class=${`td-overview-task td-${task.status}`}>
+                                      <span class="td-overview-marker" aria-hidden="true"
+                                          >${task.status === "done" ? "✓" : null}</span
+                                      >
+                                      <span class="td-overview-task-main">
+                                          <span class="td-overview-task-text"
+                                              >${
+                                                  word === "" ? null : html`<span class="td-sr">${word}</span>`
+                                              }${task.text}</span
+                                          >
+                                          ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
+                                      </span>
+                                  </li>`;
+                              })}
                           </ul>`
                         : null
                 }
