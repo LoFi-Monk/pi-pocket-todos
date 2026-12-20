@@ -887,6 +887,111 @@
     outline-offset: -1px;
 }
 
+/* A row whose control needs the whole width - the wording field - stacks: name and hint above, the field below. */
+.td-setting-stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
+
+/* The design system's switch: a 48 x 24 px track around a 12 px knob, inside a 44 px target. The state is on
+   aria-checked, so the look follows it and a screen reader reads it. */
+.td-setting-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.td-setting-switch-track {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 48px;
+    height: 24px;
+    padding: 2px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--card);
+    transition:
+        background-color 140ms ease,
+        border-color 140ms ease;
+}
+
+.td-setting-switch-knob {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--muted);
+    transition:
+        transform 140ms ease,
+        background-color 140ms ease;
+}
+
+.td-setting-switch[aria-checked="true"] .td-setting-switch-track {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.td-setting-switch[aria-checked="true"] .td-setting-switch-knob {
+    background: var(--accent-ink);
+    transform: translateX(30px);
+}
+
+.td-setting-switch[aria-checked="false"]:hover .td-setting-switch-track {
+    border-color: var(--accent);
+}
+
+.td-setting-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* The wording field: as tall as its text, 44 px at the least, and it takes the width of the sheet. */
+.td-setting-stack textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    resize: vertical;
+    transition: border-color 140ms ease;
+}
+
+.td-setting-stack textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+.td-setting-stack textarea:hover {
+    border-color: var(--line-strong);
+}
+
+.td-setting-stack textarea:focus-visible {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+/* The over-long warning under the field: the warning colour, as the uncapped line is. */
+.td-setting-warning {
+    margin: 0;
+    font-size: 12px;
+}
+
 /* The sheet frame is the app's, but this sheet asks for a 44 px close at every pointer. The :has() keeps the rule
    on the sheet that holds the settings, and the label names the close alone: no other sheet or head action grows. */
 .sheet:has(.td-settings) .sheet-head > .icon-button[aria-label="Close"] {
@@ -897,7 +1002,8 @@
 /* On a touch screen every small control gets the 44 px target; a fine pointer keeps the compact sizes. */
 @media (pointer: coarse) {
     /* A touch screen lifts the fields to 16 px, so iOS never zooms into one. */
-    .td-setting input[type="number"] {
+    .td-setting input[type="number"],
+    .td-setting-stack textarea {
         font-size: 16px;
     }
 

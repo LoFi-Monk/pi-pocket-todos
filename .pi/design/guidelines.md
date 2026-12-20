@@ -10,7 +10,7 @@ The Tasks extension is one face in three places: the panel beside the conversati
 - The active task wears the word "now". A running task says Running to a screen reader even when the spinner says it visually.
 - An armed confirm says so on its own label - "Sure? Tap again" - and disarms itself when the list it armed against has changed.
 - A warning teaches, in one line: what runs, how far, and how to stop it. "Uncapped: Pi continues after each answer while tasks remain, with no limit. Stop it with Stop loop, or the app's Stop."
-- In the panel's gate the words are Persist, cap and uncapped. The settings sheet has 5 rows - Persist, Task overview, Default cap, Default uncapped, Clean up after N days - each with a hint line in plain words under it.
+- In the panel's gate the words are Persist, cap and uncapped. The settings sheet has 7 rows - Persist, Task overview, Show the task list prompt, Custom prompt wording, Default cap, Default uncapped, Clean up after N days - each with a hint line in plain words under it.
 - An empty state says how work begins: "No tasks. Pi writes them with its todo_write tool, or add one here."
 
 ## Layout
@@ -20,7 +20,7 @@ The Tasks extension is one face in three places: the panel beside the conversati
 - The list is one path, not a stack of rows: rows touch, so the connector runs circle to circle - dotted ahead of work, solid in success green leaving a done task - and the last task ends the path.
 - Space comes from the space tokens, a scale from 2 to 28 px (2, 4, 6, 8, 10, 12, 14, 16, 28). The same relation gets the same gap: rows 4 to 6, sections 12 to 14.
 - The overview page: the app's header, a one-line count, the filter and sort groups, then one card per session in a reading measure (736 px), not across a whole wide window. Folded by default; a chevron unfolds the tasks, and the row itself opens the session - two buttons side by side, so a chevron tap never opens anything.
-- The settings sheet: one row per setting, its name and hint on the left, its control on the right. The app's sheet frame supplies the head and the close.
+- The settings sheet: one row per setting, its name and hint on the left, its control on the right. A field that needs the width - the wording - stacks under its name. The app's sheet frame supplies the head and the close.
 - Make every touch target at least 44 px. A small visual may sit inside a larger hit area - the 20 px circle carries a 44 px one.
 - Fields lift to 16 px (text-base) on touch screens, so iOS never zooms the page into a field.
 - Nothing scrolls sideways. A sheet and a panel never grow past the window; only the middle scrolls, and its last row stays reachable.

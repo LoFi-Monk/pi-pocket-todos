@@ -107,7 +107,18 @@ const PAGE = `<!doctype html>
             const lists = new Map([[conversation, { items: [{ text: "one", status: "pending" }], rev: 0 }]]);
             const gates = new Map();
             const settings = new Map([
-                [conversation, { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7 }],
+                [
+                    conversation,
+                    {
+                        gate: true,
+                        overview: true,
+                        cap: 5,
+                        uncapped: false,
+                        cleanDays: 7,
+                        prompt: true,
+                        promptText: "",
+                    },
+                ],
             ]);
             const settingsWrites = [];
             const opened = [];
@@ -132,9 +143,17 @@ const PAGE = `<!doctype html>
                         cap: 5,
                         uncapped: false,
                         cleanDays: 7,
+                        prompt: true,
+                        promptText: "",
                     };
 
                     if (body === undefined) return { ...stored };
+
+                    // The server's own rule (todos/settings.ts): a wording over 4000 characters is refused and
+                    // nothing is stored, so the sheet's warning and its kept draft are the real ones.
+                    if (typeof body.promptText === "string" && body.promptText.length > 4000) {
+                        throw fail("promptText must be a string of at most 4000 characters.", 400);
+                    }
 
                     settingsWrites.push({ conversation: id, ...body });
                     settings.set(id, { ...body });
@@ -332,6 +351,8 @@ it("opens the sheet from each gear, saves a toggle, and follows a published even
         cap: 5,
         uncapped: false,
         cleanDays: 7,
+        prompt: true,
+        promptText: "",
     });
     await page.waitForFunction(() => document.querySelectorAll(".td-gate").length === 0);
 
@@ -380,6 +401,8 @@ it("saves a new Default cap from the sheet and shows it again after blur", async
         cap: 9,
         uncapped: false,
         cleanDays: 7,
+        prompt: true,
+        promptText: "",
     });
 
     // The field can be cleared while typing: it stays empty until blur, then shows the stored cap again.
@@ -421,11 +444,66 @@ it("shows the cleanup days, saves a new one, and takes 0 as never", async () => 
         cap: 5,
         uncapped: false,
         cleanDays: 30,
+        prompt: true,
+        promptText: "",
     });
 
     // 0 is a real choice, never, not an empty field.
     await page.fill(".td-setting-clean", "0");
     await page.waitForFunction(() => (window as any).__settings()?.cleanDays === 0);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("flips the prompt switch, saves the custom wording, and refuses an over-long one", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    // The default: the switch is on, and the wording field is empty with the words that say what empty means.
+    assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "true");
+    assert.equal(await page.inputValue(".td-setting-prompt-text"), "");
+    assert.equal(
+        await page.getAttribute(".td-setting-prompt-text", "placeholder"),
+        "Leave empty to use the built-in wording",
+    );
+
+    // Off: the row says so, and the route stores prompt: false.
+    await page.click(".td-setting-prompt");
+    await page.waitForFunction(() => (window as any).__settings()?.prompt === false);
+    assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "false");
+
+    // On again: the row says so, and the route stores prompt: true.
+    await page.click(".td-setting-prompt");
+    await page.waitForFunction(() => (window as any).__settings()?.prompt === true);
+    assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "true");
+
+    // A wording typed and left saves, and focusing the field again shows what was stored.
+    await page.fill(".td-setting-prompt-text", "Keep it short.");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForFunction(() => (window as any).__settings()?.promptText === "Keep it short.");
+    await page.focus(".td-setting-prompt-text");
+    assert.equal(await page.inputValue(".td-setting-prompt-text"), "Keep it short.");
+
+    // Empty saves "", which the section reads as the built-in wording.
+    await page.fill(".td-setting-prompt-text", "");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForFunction(() => (window as any).__settings()?.promptText === "");
+
+    // Over 4000 characters: the warning shows while typing, the route refuses the write, and nothing is stored.
+    await page.fill(".td-setting-prompt-text", "x".repeat(4001));
+    assert.match((await page.textContent(".td-setting-warning")) ?? "", /At most 4000 characters/);
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForSelector(".td-error");
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "");
+    // The refused text stays in the field, so it is not lost.
+    assert.equal((await page.inputValue(".td-setting-prompt-text")).length, 4001);
 
     assert.deepEqual(failures, []);
 
@@ -519,6 +597,13 @@ it("draws the design system's checkbox, 56x32 number fields, and 44 px rows, in 
     assert.equal(await read(".td-setting-cap", "text-align"), "right");
     assert.equal(await read(".td-setting-cap", "font-variant-numeric"), "tabular-nums");
 
+    // The prompt switch is the design system's: a 48 x 24 px track in a 44 px target, accent-filled when on, and
+    // the wording field is a touch target at the least.
+    assert.deepEqual(await box(".td-setting-switch-track"), { width: 48, height: 24 });
+    assert.ok((await box(".td-setting-prompt"))!.height >= 44);
+    assert.equal(await read(".td-setting-prompt .td-setting-switch-track", "background-color"), "rgb(51, 102, 204)");
+    assert.ok((await box(".td-setting-prompt-text"))!.height >= 44);
+
     // Hover takes the strong line; focus draws the accent ring.
     await page.hover(".td-setting-cap");
     await waitsFor(".td-setting-cap", "border-top-color", "rgb(187, 187, 187)");
@@ -540,6 +625,8 @@ it("draws the design system's checkbox, 56x32 number fields, and 44 px rows, in 
     assert.equal(await read(".td-setting-gate + .td-setting-check-mark", "border-right-color"), "rgb(26, 27, 38)");
     await waitsFor(".td-setting-uncapped", "border-top-color", "rgb(63, 66, 84)");
     assert.equal(await read(".td-setting-uncapped", "background-color"), "rgb(32, 33, 45)");
+    await waitsFor(".td-setting-prompt .td-setting-switch-track", "background-color", "rgb(122, 162, 247)");
+    assert.equal(await read(".td-setting-prompt .td-setting-switch-knob", "background-color"), "rgb(26, 27, 38)");
 
     assert.deepEqual(failures, []);
 
@@ -560,6 +647,7 @@ it("lifts the settings fields to 16 px on a touch screen", async () => {
 
     assert.equal(await fontSize(".td-setting-cap"), "16px");
     assert.equal(await fontSize(".td-setting-clean"), "16px");
+    assert.equal(await fontSize(".td-setting-prompt-text"), "16px");
 
     await phone.close();
 });

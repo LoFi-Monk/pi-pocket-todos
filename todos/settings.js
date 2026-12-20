@@ -10,7 +10,10 @@ export const GEAR =
     "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z";
 
 /** The server's defaults, for the first drawing before the route answers, and after it fails. */
-const DEFAULTS = { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7 };
+const DEFAULTS = { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, prompt: true, promptText: "" };
+
+/** The server's cap on the owner's own guide (MAX_PROMPT_TEXT in todos/settings.ts), so the sheet warns first. */
+const MAX_PROMPT_TEXT = 4000;
 
 /** One setup for each `pocket`: the panel and the overview are 1 browser module, and it shares it. */
 const setups = new WeakMap();
@@ -57,6 +60,9 @@ export default function setupSettings(pocket) {
         const [capDraft, setCapDraft] = useState("");
         const [cleanEditing, setCleanEditing] = useState(false);
         const [cleanDraft, setCleanDraft] = useState("");
+        // The wording while the person edits it: null shows the saved one. A refused draft stays, so its text is
+        // never lost, and the warning under it says why it did not save.
+        const [promptDraft, setPromptDraft] = useState(null);
 
         useEffect(() => {
             setState(value);
@@ -64,7 +70,9 @@ export default function setupSettings(pocket) {
             return subscribe(setState);
         }, []);
 
-        const save = (patch) => {
+        // `done` runs only when the route took the write: the wording clears its draft then, and keeps it on a
+        // refusal, so the person's text stays on screen to fix.
+        const save = (patch, done) => {
             const conversation = pocket.conversationId();
 
             if (conversation === null) {
@@ -77,11 +85,16 @@ export default function setupSettings(pocket) {
                 cap: state.cap,
                 uncapped: state.uncapped,
                 cleanDays: state.cleanDays,
+                prompt: state.prompt,
+                promptText: state.promptText,
                 ...patch,
             };
 
             pocket.api(`task-settings/${conversation}`, next).then(
-                (answer) => publish(conversation, answer),
+                (answer) => {
+                    publish(conversation, answer);
+                    done?.();
+                },
                 (failure) => setState({ ...state, error: failure.message }),
             );
         };
@@ -97,6 +110,22 @@ export default function setupSettings(pocket) {
                 <span class="td-setting-check-mark" aria-hidden="true"></span>
             </span>`;
 
+        /**
+         * The design system's switch: a button with a track and a knob, 44 px of target around a 48 x 24 px track.
+         * `aria-checked` carries the state, for the person's screen reader and for the test.
+         */
+        const Switch = (className, checked, label, onChange) =>
+            html`<button
+                class=${`td-setting-switch ${className}`}
+                type="button"
+                role="switch"
+                aria-checked=${checked ? "true" : "false"}
+                aria-label=${label}
+                onClick=${onChange}
+            >
+                <span class="td-setting-switch-track"><span class="td-setting-switch-knob"></span></span>
+            </button>`;
+
         return html`<div class="td-settings">
             <label class="td-setting">
                 <span>
@@ -111,6 +140,46 @@ export default function setupSettings(pocket) {
                     <span class="muted small">Show the overview page and its rail button.</span>
                 </span>
                 ${Check("td-setting-overview", state.overview, (event) => save({ overview: event.currentTarget.checked }))}
+            </label>
+            <div class="td-setting">
+                <span>
+                    Show the task list prompt
+                    <span class="muted small">Give Pi the task list and its rules in every request.</span>
+                </span>
+                ${Switch("td-setting-prompt", state.prompt, "Show the task list prompt", (event) =>
+                    save({ prompt: event.currentTarget.getAttribute("aria-checked") !== "true" }),
+                )}
+            </div>
+            <label class="td-setting td-setting-stack">
+                <span>
+                    Custom prompt wording
+                    <span class="muted small">Replaces the built-in guide; the list and its revision line stay.</span>
+                </span>
+                <textarea
+                    class="td-setting-prompt-text"
+                    rows="4"
+                    placeholder="Leave empty to use the built-in wording"
+                    aria-label="Custom prompt wording"
+                    value=${promptDraft ?? state.promptText}
+                    onInput=${(event) => setPromptDraft(event.currentTarget.value)}
+                    onBlur=${() => {
+                        if (promptDraft === null || promptDraft === state.promptText) {
+                            setPromptDraft(null);
+
+                            return;
+                        }
+
+                        // The route checks the length: an over-long text is refused and stays here with its words.
+                        save({ promptText: promptDraft }, () => setPromptDraft(null));
+                    }}
+                ></textarea>
+                ${
+                    promptDraft !== null && promptDraft.length > MAX_PROMPT_TEXT
+                        ? html`<p class="td-warn td-setting-warning" role="alert">
+                              At most ${MAX_PROMPT_TEXT} characters: the rest is not saved.
+                          </p>`
+                        : null
+                }
             </label>
             <label class="td-setting">
                 <span>
