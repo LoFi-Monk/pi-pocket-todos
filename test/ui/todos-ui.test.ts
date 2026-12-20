@@ -884,6 +884,7 @@ it("uses the warning colour for the uncapped warning and keeps the error colour 
 
     // The refused write draws the notice, and its colour on screen is the error colour.
     const field = page.locator(".td-add textarea");
+    // 1 over the server's cap (MAX_TEXT is 2000 in todos/core.ts), so the write is refused.
     await field.fill("y".repeat(2001));
     await page.keyboard.press("Enter");
     await page.waitForSelector(".td-notice");
