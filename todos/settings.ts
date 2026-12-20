@@ -171,10 +171,16 @@ export function registerSettingsRoutes(web: Web) {
         "task-settings/:conversation",
         async (request) => {
             const conversation = sessionOf(request);
+            const body: unknown = request.body;
+
+            // One plain object: an array would spread into the merge as its indices, and a primitive as nothing.
+            if (typeof body !== "object" || body === null || Array.isArray(body)) {
+                throw web.error(400, "settings must be an object.");
+            }
+
             // The stored settings fill a field the body leaves out: a sheet that does not know a newer field yet
             // must not reset it to its default. A session with none gets the defaults.
             const stored = settingsOf(await request.snapshot(SettingsDoc, conversation, request.context));
-            const body = typeof request.body === "object" && request.body !== null ? request.body : {};
             let next: Settings;
 
             try {
@@ -190,8 +196,13 @@ export function registerSettingsRoutes(web: Web) {
                 return next;
             });
 
-            // Every open tab of the session re-renders from this: the panel, the overview, and the sheet.
-            web.send("todos-settings", { conversation, settings: saved });
+            // Only a real change is news: the panel, the overview, and the sheet re-render from this event, so a
+            // saved form with the same values must not redraw every open tab.
+            const changed = (Object.keys(next) as (keyof Settings)[]).some((name) => next[name] !== stored[name]);
+
+            if (changed) {
+                web.send("todos-settings", { conversation, settings: saved });
+            }
 
             return saved;
         },

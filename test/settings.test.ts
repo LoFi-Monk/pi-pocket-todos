@@ -274,6 +274,40 @@ group("the settings routes", () => {
             cap: 9,
         });
     });
+
+    it("answers 400 for a body that is not one object, and stores nothing", async () => {
+        const { routes, request, docs, key } = fakeWeb();
+        const handler = routes.get("POST task-settings/:conversation")!;
+
+        for (const body of [null, 5, "gate=1", ["gate"], undefined]) {
+            await assert.rejects(
+                handler(request(7, { body })),
+                (failure: { status?: number; message: string }) => {
+                    assert.equal(failure.status, 400);
+                    assert.match(failure.message, /settings must be an object/);
+
+                    return true;
+                },
+                JSON.stringify(body),
+            );
+        }
+
+        assert.equal(docs.get(key(SettingsDoc.definition.kind)), undefined);
+    });
+
+    it("sends the event only when the save changes something", async () => {
+        const stored = { ...DEFAULT_SETTINGS, promptText: "my own guide" };
+        const { routes, request, sent } = fakeWeb({ settings: stored });
+        const handler = routes.get("POST task-settings/:conversation")!;
+
+        // The same values again: saved, but no tab needs a redraw.
+        assert.deepEqual(await handler(request(7, { body: stored })), stored);
+        assert.deepEqual(sent, []);
+
+        const changed = { ...stored, cap: 9 };
+        assert.deepEqual(await handler(request(7, { body: changed })), changed);
+        assert.deepEqual(sent, [{ name: "todos-settings", data: { conversation: 7, settings: changed } }]);
+    });
 });
 
 group("the gate's defaults", () => {
