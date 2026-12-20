@@ -37,7 +37,7 @@ The Tasks extension is one face in three places: the panel beside the conversati
 
 ## Type
 
-- One family, the app's own. Three sizes from the tokens: xs 12 for counts, badges and hints; sm 14 for rows, chips, controls and settings; base 16 for the headers the app draws. The overview's filter and sort chips are 44 px controls, so they take sm, not xs.
+- One family, the app's own. Three sizes from the tokens: xs 12 for counts, chips, badges and hints; sm 14 for rows, controls and settings; base 16 for the headers the app draws. The overview's filter and sort chips are 44 px controls, so they take sm, not xs.
 - Every count, percent and session id uses tabular numbers, so digits do not dance when a number changes.
 - A title that runs long wraps to 2 lines and then is cut with an ellipsis. Task text wraps anywhere, because tasks are typed free.
 
