@@ -332,6 +332,8 @@
 .td-add textarea {
     flex: 1;
     min-width: 0;
+    /* A textarea keeps the UA's monospace family unless it is told: the field uses the panel's font. */
+    font: inherit;
     /* The height comes from the text (index.js), so the drag handle would only fight it. */
     resize: none;
     /* The border is inside the height that index.js sets from scrollHeight + 2. */

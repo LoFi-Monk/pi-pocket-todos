@@ -60,6 +60,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 ## The panel
 
 - **R50.** The panel draws the tasks as a vertical timeline of circles joined by a dotted connector, with no numbers: a done task is a green check circle, a pending one a grey circle, and the active one a `now` badge beside its text and the app's spinner while its session runs or a still ring while it does not; the server follows `run.started` and `run.ended` (a subagent's run counts for its session), sends the `todos-busy` event when the state changes, and the list read answers `busy`, so a tab opened mid-run shows the spinner at once. `settled`. Check: `todos-ui.test.ts`, `todos.test.ts`.
+- **R51.** In the Add field, Enter adds the draft as a task and Shift+Enter keeps a newline, so a task can be a paragraph; a refused save keeps the draft. `settled`. Check: `todos-ui.test.ts`.
 
 ## The sweep
 

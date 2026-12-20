@@ -180,26 +180,31 @@ export default function setup(pocket) {
         /**
          * Send the list the person made, with the revision this tab read. It shows at once, and a refusal replaces
          * it with the live list and a clear notice. The handlers read `shown`, which is always what the server has,
-         * not what this drawing saw.
+         * not what this drawing saw. It answers whether the write landed, so the Add field can keep a refused draft.
          */
         const write = (items) => {
             const conversation = pocket.conversationId();
 
             if (conversation === null) {
-                return;
+                return Promise.resolve(false);
             }
 
             const before = shown;
             const rev = shown.rev;
 
             publish(conversation, items, rev);
-            pocket.api(`tasks/${conversation}`, { items, rev }).then(
-                (answer) => publish(conversation, answer.items, answer.rev),
+
+            return pocket.api(`tasks/${conversation}`, { items, rev }).then(
+                (answer) => {
+                    publish(conversation, answer.items, answer.rev);
+
+                    return true;
+                },
                 (failure) => {
                     if (failure.status !== 409) {
                         publish(conversation, before.items, before.rev, failure.message);
 
-                        return;
+                        return false;
                     }
 
                     // The list moved under this edit: show the live one with the notice, so the person can redo it.
@@ -208,6 +213,8 @@ export default function setup(pocket) {
                         (answer) => publish(conversation, answer.items, answer.rev, STALE_NOTICE),
                         () => publish(conversation, before.items, before.rev, failure.message),
                     );
+
+                    return false;
                 },
             );
         };
@@ -237,10 +244,20 @@ export default function setup(pocket) {
                 return;
             }
 
-            // The grown height would stay on the empty field, so the next task starts on one line.
-            field.style.height = "";
-            setDraft("");
-            write([...shown.items, { text, status: "pending" }]);
+            // MAX_TEXT in core.ts is the only cap: the field takes the whole paragraph, and the server refuses
+            // one that is too long.
+            const sent = draft;
+
+            write([...shown.items, { text, status: "pending" }]).then((landed) => {
+                // A refused write keeps the text, so the person can shorten it. Text typed meanwhile stays too.
+                if (!landed || field.value !== sent) {
+                    return;
+                }
+
+                // The grown height would stay on the empty field, so the next task starts on one line.
+                field.style.height = "";
+                setDraft("");
+            });
         };
 
         const submit = (event) => {

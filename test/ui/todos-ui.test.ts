@@ -226,6 +226,11 @@ const PAGE = `<!doctype html>
 
                 writes.push({ conversation: id, items: body.items, rev: body.rev });
 
+                // The server's cap, as cleanTasks gives it: the panel tests a refused long task.
+                if (body.items.some((task) => task.text.length > 2000)) {
+                    throw fail("A task has 2000 characters at most.", 400);
+                }
+
                 if (body.rev !== stored.rev) {
                     throw fail(
                         "The list changed since you read it; set the whole list again from this one.",
@@ -382,6 +387,9 @@ const served = new Map<string, { file: string; type: string }>([
 
 const shots = process.env.TODOS_SHOTS;
 
+// The drawn task texts, in order: one helper for every test that reads the list.
+const texts = (page: Page) => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
+
 let server: Server;
 let browser: Browser | undefined;
 let base = "";
@@ -436,7 +444,6 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
 
     const statusText = () => page.evaluate(() => (window as any).__status?.text ?? null);
     const badge = () => page.evaluate(() => (window as any).__panel?.badge ?? null);
-    const texts = () => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
 
     const shot = async (name: string) => {
         if (shots) {
@@ -460,14 +467,14 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     await page.fill(".td-add textarea", "new task");
     await page.click(".td-add button");
     await page.waitForFunction(() => (window as any).__status?.text === "2/4");
-    assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it", "new task"]);
+    assert.deepEqual(await texts(page), ["write the test", "read the panel", "ship it", "new task"]);
     await shot("3-added");
 
     // Delete the new one: back to 2 of 3. The mark shows on hover on a fine pointer, so point at the row first.
     await page.hover(".td-task:nth-child(4)");
     await page.click(".td-task:nth-child(4) .td-drop");
     await page.waitForFunction(() => (window as any).__status?.text === "2/3");
-    assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it"]);
+    assert.deepEqual(await texts(page), ["write the test", "read the panel", "ship it"]);
     await shot("4-deleted");
 
     // Clear done sits in the header, beside the count and the gear, and takes away the 2 done tasks in 1 tap.
@@ -484,7 +491,7 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     );
     await page.click(".td-clear-done");
     await page.waitForFunction(() => (window as any).__status?.text === "0/1");
-    assert.deepEqual(await texts(), ["ship it"]);
+    assert.deepEqual(await texts(page), ["ship it"]);
     assert.equal(await page.locator(".td-clear-done").count(), 0);
     // The one task left is active, so Clear unfinished and Clear tasks are the actions that stay.
     assert.equal(await page.locator(".td-clear-unfinished").count(), 1);
@@ -507,7 +514,7 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     await page.waitForSelector(".td-notice");
     assert.match((await page.textContent(".td-notice")) ?? "", /Pi changed this list - showing its current state/);
     assert.equal(await statusText(), "1/2");
-    assert.deepEqual(await texts(), ["written elsewhere", "and one done"]);
+    assert.deepEqual(await texts(page), ["written elsewhere", "and one done"]);
 
     // The notice is unmissable and near the list: full text size, bordered, and before the list it explains.
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".td-notice")!).fontSize), "14px");
@@ -542,7 +549,6 @@ it("asks twice before clearing unfinished tasks, and shows the notice on a refus
 
     const writes = () => page.evaluate(() => (window as any).__writes.length);
     const label = async () => (await page.textContent(".td-clear-unfinished"))?.trim();
-    const texts = () => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
 
     // The first tap only arms it: the label asks again, and nothing is written.
     assert.equal(await label(), "Clear unfinished");
@@ -557,14 +563,14 @@ it("asks twice before clearing unfinished tasks, and shows the notice on a refus
     await page.waitForSelector(".td-notice");
     assert.match((await page.textContent(".td-notice")) ?? "", /Pi changed this list - showing its current state/);
     assert.equal(await label(), "Clear unfinished");
-    assert.deepEqual(await texts(), ["written elsewhere", "and one done"]);
+    assert.deepEqual(await texts(page), ["written elsewhere", "and one done"]);
 
     // On the live list the second tap writes: the done task stays, and the unfinished one goes.
     await page.click(".td-clear-unfinished");
     assert.equal(await label(), "Sure? Tap again");
     await page.click(".td-clear-unfinished");
     await page.waitForFunction(() => (window as any).__status?.text === "1/1");
-    assert.deepEqual(await texts(), ["and one done"]);
+    assert.deepEqual(await texts(page), ["and one done"]);
     // No unfinished task is left, so the action goes.
     assert.equal(await page.locator(".td-clear-unfinished").count(), 0);
 
@@ -583,7 +589,6 @@ it("asks twice before clearing every task, and the two confirms stay apart", asy
 
     const writes = () => page.evaluate(() => (window as any).__writes.length);
     const label = async (selector: string) => (await page.textContent(selector))?.trim();
-    const texts = () => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
 
     // The first tap only arms Clear tasks: the label asks again, nothing is written, and the other confirm is not
     // armed by it.
@@ -600,7 +605,7 @@ it("asks twice before clearing every task, and the two confirms stay apart", asy
     await page.waitForSelector(".td-notice");
     assert.match((await page.textContent(".td-notice")) ?? "", /Pi changed this list - showing its current state/);
     assert.equal(await label(".td-clear-tasks"), "Clear tasks");
-    assert.deepEqual(await texts(), ["written elsewhere", "and one done"]);
+    assert.deepEqual(await texts(page), ["written elsewhere", "and one done"]);
 
     // A new list from a normal write also puts the label back: arm it, then tick a task.
     await page.click(".td-clear-tasks");
@@ -615,7 +620,7 @@ it("asks twice before clearing every task, and the two confirms stay apart", asy
     assert.equal(await label(".td-clear-tasks"), "Sure? Tap again");
     await page.click(".td-clear-tasks");
     await page.waitForFunction(() => (window as any).__list().items.length === 0);
-    assert.deepEqual(await texts(), []);
+    assert.deepEqual(await texts(page), []);
     assert.equal(await page.locator(".td-clear").count(), 0);
     assert.equal(await page.locator(".td-clear-done").count(), 0);
     // An empty list has nothing to count, so the status line goes too.
@@ -650,7 +655,6 @@ it("grows the Add field with its text, scrolls it past 40% of the window, and sa
                 resize: style.resize,
             };
         });
-    const texts = () => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
 
     // The field is a one-line textarea, not an input: it takes newlines, and it grows by itself, so no drag handle.
     assert.equal(await field.count(), 1);
@@ -686,15 +690,25 @@ it("grows the Add field with its text, scrolls it past 40% of the window, and sa
     // Enter adds, as it did in the one-line field, and the field drops back to one line for the next task.
     await field.fill("a task");
     await page.keyboard.press("Enter");
+    await page.waitForFunction(
+        () => (document.querySelector(".td-add textarea") as HTMLTextAreaElement | null)?.value === "",
+    );
     await page.waitForFunction(() => (window as any).__status?.text === "1/4");
-    assert.equal(await field.inputValue(), "");
     assert.ok(Math.abs((await height()) - start) <= 1, "the field is one line again after the add");
 
     // A 500-character task saves and renders: the cap is for a paragraph now.
     await field.fill("x".repeat(500));
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => (window as any).__status?.text === "1/5");
-    assert.equal((await texts()).at(-1)?.length, 500);
+    assert.equal((await texts(page)).at(-1)?.length, 500);
+
+    // A save the server refuses keeps the draft: the over-cap text is not thrown away, it is there to shorten.
+    const tooLong = "y".repeat(2001);
+    await field.fill(tooLong);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".td-notice");
+    assert.equal(await field.inputValue(), tooLong);
+    assert.equal(await page.locator(".td-task").count(), 5);
 
     assert.deepEqual(failures, []);
 
