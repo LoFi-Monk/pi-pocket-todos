@@ -826,6 +826,74 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
     await page.close();
 });
 
+it("uses the warning colour for the uncapped warning and keeps the error colour for failures", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-gate");
+
+    // The browser's own value for a token: a probe resolves var(--name) against the theme in force.
+    const token = (name: string) =>
+        page.evaluate((name) => {
+            const probe = document.createElement("div");
+            probe.style.color = `var(${name})`;
+            document.body.append(probe);
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+
+            return color;
+        }, name);
+    const color = (selector: string) =>
+        page.evaluate((selector) => getComputedStyle(document.querySelector(selector)!).color, selector);
+    // A state the page cannot show on demand (a failed gate write) is read from the rule itself.
+    const declared = (selector: string) =>
+        page.evaluate((selector) => {
+            for (const sheet of document.styleSheets) {
+                for (const rule of sheet.cssRules) {
+                    if (rule instanceof CSSStyleRule && rule.selectorText === selector) return rule.style.color;
+                }
+            }
+
+            return null;
+        }, selector);
+
+    // Show the warning: the gate on, then uncapped.
+    await page.locator(".td-gate input[type=checkbox]").nth(0).check();
+    await page.waitForSelector(".td-stop");
+    await page.locator(".td-gate input[type=checkbox]").nth(1).check();
+    await page.waitForSelector(".td-warn");
+
+    for (const mode of ["", "dark"]) {
+        await page.evaluate((mode) => {
+            document.documentElement.dataset.mode = mode;
+        }, mode);
+
+        const label = mode === "" ? "light" : mode;
+
+        // The warning is a caution, not a failure: it takes --warn, the token the design holds for the flag.
+        assert.equal(await color(".td-warn"), await token("--warn"), `the uncapped warning is not --warn in ${label}`);
+        // Stop loop is a failure action, so it keeps --err.
+        assert.equal(await color(".td-stop"), await token("--err"), `Stop loop is not --err in ${label}`);
+    }
+
+    assert.equal(await declared(".td-error"), "var(--err)");
+    assert.equal(await declared(".td-drop:hover"), "var(--err)");
+    assert.equal(await declared(".td-notice"), "var(--err)");
+
+    // The refused write draws the notice, and its colour on screen is the error colour.
+    const field = page.locator(".td-add textarea");
+    await field.fill("y".repeat(2001));
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".td-notice");
+    assert.equal(await color(".td-notice"), await token("--err"));
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
 it("keeps the footer tight: Clear directly above Add, 4 px gaps, and Add at the bottom of an empty list", async () => {
     const page: Page = await browser!.newPage();
     const failures: string[] = [];

@@ -320,9 +320,10 @@
     color: var(--err);
 }
 
+/* Uncapped is a caution, not a failure: it takes the warning colour, not the error red. */
 .td-warn {
     margin: 0;
-    color: var(--err);
+    color: var(--warn);
 }
 
 .td-add {
