@@ -69,6 +69,10 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R47.** Each retirement is one commit for one document (`tx.retireDoc(Tasks, conversation)`), then one `todos` event with `retired: true`, which makes the panel show the empty list at revision 0 and remove the status line. `settled`. Check: `cleanup.test.ts`, `todos-ui.test.ts`. See ADR 0006.
 - **R48.** The browser module calls the sweep once when it loads and once an hour after that, clears the timer when the module goes, and a failed call changes nothing in the panel. `settled`. Check: `todos-ui.test.ts`. See ADR 0006.
 
+## Look
+
+- **R49.** Every Tasks screen's look follows `.pi/design/guidelines.md` and its tokens, with the Design canvas group `todos` as the screen references; a visual change updates the design files it touches in the same commit as the code, and `design_system validate` passes before it lands. `settled`. Check: `.pi/design/`, `design_system validate`. See ADR 0007.
+
 ## Settings
 
 - **R27.** The settings live in this module's own conversation-scoped document, kind `x.todos.settings` (`gate`, `overview`, `cap`, `uncapped`, `cleanDays`), with `fork: "initial"`, and the extension never edits `config.json`. `settled`. Check: `settings.test.ts`.
