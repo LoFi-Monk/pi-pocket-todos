@@ -30,30 +30,32 @@ Open **Menu → Extensions** and turn on `todos`. A drop-in starts off. Do not c
 ## Use
 
 - **Pi** calls `todo_write` for work of three steps or more, and for a plan that someone asks for. Its prompt section tells it when, and to mark a task `active` before it starts it.
-- **The panel** shows the list beside the conversation: a box to tick a task, a field to add one, a delete button on each row, and **Clear done**. The top bar and the places get a button for it.
-- **The status line** shows `done/total`, with the active task as its tooltip. A tap opens the panel. It goes away while the list is empty.
+- **The panel** shows the list beside the conversation as a vertical step timeline: each row has a circle (a done task is a filled green circle with a tick and a solid green connector, the active task is an accent ring with a `now` pill and a spinner while the session runs, a pending task is a ring on a dotted connector, and the last row has no line) and a delete `×`. The top bar holds `done/total`, a progress bar, **Clear done** and the settings gear. Above the Add field sit **Clear unfinished** and **Clear tasks**; each asks twice before it writes. The Add field is a textarea that grows with its text up to 40% of the window and then scrolls inside: Enter adds, Shift+Enter makes a new line. Under it the Persist row holds the gate: the **Persist** switch, the **cap** number and **uncapped**, with a **Stop loop** link while the gate is on and a warning line while uncapped is on. The top bar and the places get a button for it.
+- **The status line** shows `done/total`, with the active task as its tooltip. A tap opens the panel, with a 44 px target on touch screens. It goes away while the list is empty.
+- **The settings sheet** (the gear) sets **Persist**, **Task overview**, the default cap, the default uncapped flag, and the days after which an untouched list is cleaned up (0 = never).
+- **The overview page** (**Task overview**, opened from its rail button, with a badge of the sessions that have unfinished tasks or `∞` while an uncapped run is listed) lists every visible session's list: filter All / Unfinished / Done, sort Newest / Oldest, a chevron that folds the tasks, a progress bar with a percent and `done/total`, the session id as a chip, `∞` for an uncapped run, and **Clear finished** on a finished list; a row opens the session. An unfolded row shows the panel's timeline. On the overview page the gear is disabled, with the hint "Open a session to change its task settings".
 - **The transcript** shows a `todo_write` call as "update tasks · 1/3 done".
 
 ## What it reads and writes
 
 Only its own data, and only through public Pi Pocket APIs:
 
-- One document per session, kind `x.todos.list`, with the list.
-- Two routes, `GET tasks/:conversation` and `POST tasks/:conversation`, for the owner alone. A route checks that the session is one the person can see.
-- One event, `todos`, that tells the open tabs what the list is now.
+- One document per session, kind `x.todos.list`, with the list and its revision; one, kind `x.todos.gate`, with the gate's switches and run state; and one, kind `x.todos.settings`, with the 5 session settings (Persist, Task overview, default cap, default uncapped, clean-up days).
+- Routes, for the owner alone, each checking that the session is one the person can see: `GET` and `POST tasks/:conversation` for the list (the GET also says whether the session runs now); `GET` and `POST tasks/:conversation/gate` for the gate; `GET` and `POST task-settings/:conversation` for the settings; `GET overview`, listing the visible sessions that have a list; and `POST cleanup`, retiring lists untouched for their session's clean-up days.
+- Events: `todos` (the list changed or was retired), `todos-gate` (the gate changed), `todos-settings` (the settings changed), and `todos-busy` (a run started or stopped, so the spinner follows it).
 
-It reads no file, no secret, and no session content, starts no process, and uses no network.
+It reads no file, no secret, and no message content; the overview reads only the session ids, titles and updated times the app's session list gives. It starts no process, and uses no network.
 
 ## Check it
 
 ```sh
 npm run check      # the typecheck, the unit tests, then the formatting check
-npm run check:ui   # the panel in headless Chromium: tick, add, delete, Clear done
+npm run check:ui   # the panel, the settings sheet and the overview page in headless Chromium
 ```
 
-The unit tests cover the tool, the routes, and the words it refuses. `format:check` runs `prettier --check .`: `.prettierrc` holds the style, and `.prettierignore` holds the files it must not read.
+The unit tests cover the tool, the routes, the gate, the settings, the cleanup sweep, the overview, the install script, and the words it refuses. `format:check` runs `prettier --check .`: `.prettierrc` holds the style, and `.prettierignore` holds the files it must not read.
 
-`check` runs every unit test file in `test/` by pattern, so a new `test/*.test.ts` runs without editing `package.json`. `check:ui` runs `test/ui/todos-ui.test.ts`: it starts a small server, loads the panel with a fake `pocket`, and drives its DOM. It is not part of `check`, because it starts a browser and a server, so the pre-commit hook stays fast and headless-free.
+`check` runs every unit test file in `test/` by pattern, so a new `test/*.test.ts` runs without editing `package.json`. `check:ui` runs every `test/ui/*.test.ts` (`todos-ui.test.ts`, `settings-ui.test.ts`, `overview-ui.test.ts`): each starts a small server, loads the panel, the settings sheet or the overview page with a fake `pocket`, and drives its DOM. It is not part of `check`, because it starts a browser and a server, so the pre-commit hook stays fast and headless-free.
 
 After `npm ci` (or `npm install`), install Chromium with `npx playwright install chromium`. The browser cache on this machine had revision 1217 and Playwright 1.66.1 expects 1260, so the install was needed. If `npx` fails with `'node' is not recognized` (cmd has no nodejs folder on PATH), run `node node_modules/playwright-core/cli.js install chromium`.
 
