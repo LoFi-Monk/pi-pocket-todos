@@ -70,13 +70,15 @@ function fakeWeb(options: { settings?: Partial<Settings>; gate?: Partial<Gate> }
 }
 
 group("the settings document", () => {
-    it("is every feature on, cap 5, capped, cleanup after 7 days, when nothing is stored", () => {
+    it("is every feature on, the built-in guide, cap 5, capped, cleanup after 7 days, when nothing is stored", () => {
         assert.deepEqual(settingsOf(undefined), {
             gate: true,
             overview: true,
             cap: 5,
             uncapped: false,
             cleanDays: 7,
+            prompt: true,
+            promptText: "",
         });
         assert.deepEqual(settingsOf(undefined), DEFAULT_SETTINGS);
     });
@@ -85,26 +87,52 @@ group("the settings document", () => {
         assert.deepEqual(settingsOf({ cap: 9 }), { ...DEFAULT_SETTINGS, cap: 9 });
         assert.deepEqual(settingsOf({ gate: "no" } as never), DEFAULT_SETTINGS);
         assert.deepEqual(settingsOf({ uncapped: true, overview: false }), {
-            gate: true,
+            ...DEFAULT_SETTINGS,
             overview: false,
-            cap: 5,
             uncapped: true,
-            cleanDays: 7,
         });
         assert.deepEqual(settingsOf({ cleanDays: 0 }), { ...DEFAULT_SETTINGS, cleanDays: 0 });
+        // The prompt fields read as their defaults when an older document has them not at all or mistyped.
+        assert.deepEqual(settingsOf({ prompt: "no", promptText: 5 } as never), DEFAULT_SETTINGS);
+        assert.deepEqual(settingsOf({ prompt: false, promptText: "mine" }), {
+            ...DEFAULT_SETTINGS,
+            prompt: false,
+            promptText: "mine",
+        });
     });
 
     it("takes the whole setting, checked", () => {
-        const value = { gate: false, overview: false, cap: 9, uncapped: true, cleanDays: 0 };
+        const value = {
+            gate: false,
+            overview: false,
+            cap: 9,
+            uncapped: true,
+            cleanDays: 0,
+            prompt: false,
+            promptText: "my own guide",
+        };
 
         assert.deepEqual(cleanSettings(value), value);
-        assert.deepEqual(cleanSettings({ gate: true, overview: true, cap: 1, uncapped: false, cleanDays: 365 }), {
-            gate: true,
-            overview: true,
-            cap: 1,
-            uncapped: false,
-            cleanDays: 365,
-        });
+        assert.deepEqual(
+            cleanSettings({
+                gate: true,
+                overview: true,
+                cap: 1,
+                uncapped: false,
+                cleanDays: 365,
+                prompt: true,
+                promptText: "x".repeat(4000),
+            }),
+            {
+                gate: true,
+                overview: true,
+                cap: 1,
+                uncapped: false,
+                cleanDays: 365,
+                prompt: true,
+                promptText: "x".repeat(4000),
+            },
+        );
     });
 
     it("refuses a value the server cannot store", () => {
@@ -125,6 +153,9 @@ group("the settings document", () => {
             { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 1.5 },
             { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: "7" },
             { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 366 },
+            { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, prompt: "no" },
+            { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, promptText: 5 },
+            { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, promptText: "x".repeat(4001) },
         ]) {
             assert.throws(() => cleanSettings(bad), /must be/, JSON.stringify(bad));
         }
@@ -155,7 +186,15 @@ group("the settings routes", () => {
 
     it("writes the settings, reads them back, and tells the open tabs", async () => {
         const { routes, request, sent } = fakeWeb();
-        const next = { gate: false, overview: true, cap: 9, uncapped: true, cleanDays: 30 };
+        const next = {
+            gate: false,
+            overview: true,
+            cap: 9,
+            uncapped: true,
+            cleanDays: 30,
+            prompt: false,
+            promptText: "my own guide",
+        };
 
         assert.deepEqual(await routes.get("POST task-settings/:conversation")!(request(7, { body: next })), next);
         assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(7)), next);
@@ -203,6 +242,37 @@ group("the settings routes", () => {
             },
         );
         assert.equal(docs.get(key(SettingsDoc.definition.kind)), undefined);
+    });
+
+    it("answers 400 for a promptText that is not a string of at most 4000, and stores nothing", async () => {
+        const { routes, request, docs, key } = fakeWeb();
+        const good = { ...DEFAULT_SETTINGS, promptText: "my own guide" };
+
+        for (const promptText of ["x".repeat(4001), 5, null, ["a"]] as never[]) {
+            await assert.rejects(
+                routes.get("POST task-settings/:conversation")!(request(7, { body: { ...good, promptText } })),
+                (failure: { status?: number; message: string }) => {
+                    assert.equal(failure.status, 400);
+                    assert.match(failure.message, /promptText must be a string of at most 4000 characters/);
+
+                    return true;
+                },
+            );
+        }
+
+        assert.equal(docs.get(key(SettingsDoc.definition.kind)), undefined);
+    });
+
+    it("keeps a stored field that the body leaves out, so an older sheet cannot reset it", async () => {
+        const stored = { ...DEFAULT_SETTINGS, prompt: false, promptText: "my own guide" };
+        const { routes, request } = fakeWeb({ settings: stored });
+        // The sheet sends only the 5 fields it knows.
+        const body = { gate: true, overview: true, cap: 9, uncapped: false, cleanDays: 7 };
+
+        assert.deepEqual(await routes.get("POST task-settings/:conversation")!(request(7, { body })), {
+            ...stored,
+            cap: 9,
+        });
     });
 });
 

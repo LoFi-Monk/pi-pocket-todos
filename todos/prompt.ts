@@ -11,6 +11,7 @@ import type { Task } from "./core.ts";
 import { GateDoc, gateOf, startGate } from "./gate.ts";
 import type { GateState } from "./gate.ts";
 import { SettingsDoc, settingsOf } from "./settings.ts";
+import type { Settings } from "./settings.ts";
 
 /**
  * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
@@ -34,18 +35,31 @@ const PERSIST_ON =
     "**Persist is on:** You will automatically continue until all tasks are done, so keep working and mark each task done as it finishes. Only pause if blocked; the user can stop anytime with Stop loop.";
 
 /**
- * The section's text for a list: the guide always, then the heading and the list (or that it is empty), the
- * revision, and the gate's line when it is on. It is a function of the stored documents alone - no clock,
- * counter, or random order - so the provider's cache holds while they are unchanged.
+ * The guide the section gives: the owner's own text when he wrote one, else the built-in rule. The empty string
+ * means the built-in one, so a cleared field cannot leave a blank line above the heading.
  */
-function sectionText(items: Task[], rev: number, gate: GateState, gateFeature: boolean): string {
+function guideOf(settings: Settings): string {
+    return settings.promptText === "" ? GUIDE : settings.promptText;
+}
+
+/**
+ * The section's text for a list: nothing while the owner switched it off, else the guide, then the heading and the
+ * list (or that it is empty), the revision, and the gate's line when it is on. It is a function of the stored
+ * documents alone - no clock, counter, or random order - so the provider's cache holds while they are unchanged.
+ */
+function sectionText(items: Task[], rev: number, gate: GateState, settings: Settings): string | undefined {
+    // Off: the section is not injected at all. The tool, the panel, the gate, and the overview do not change.
+    if (!settings.prompt) {
+        return undefined;
+    }
+
     // An empty list says so under the heading, so it does not read as if the list were lost (ADR 0005).
     const list = items.length === 0 ? "The list is empty." : describe(items);
     // A gate line while the feature is off would promise a continuation that the hook does not make.
-    const gateLine = gateFeature && gate.on ? `\n\n${PERSIST_ON}` : "";
+    const gateLine = settings.gate && gate.on ? `\n\n${PERSIST_ON}` : "";
 
     // The revision rides with the text, so Pi can pass it to todo_write. A write with another one is refused.
-    return `${GUIDE}\n\n# TASKS\n${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.${gateLine}`;
+    return `${guideOf(settings)}\n\n# TASKS\n${list}\n\nCurrent revision: ${rev}. Pass this number as \`rev\` to \`todo_write\`.${gateLine}`;
 }
 
 /** Tell the open tabs of a session what its list is now, with the revision that their next write must carry. */
@@ -64,6 +78,6 @@ export function todosSection() {
         const settings = settingsOf(await input.read.snapshot(SettingsDoc, input.conversationId, context));
         const gate = gateOf(await input.read.snapshot(GateDoc, input.conversationId, context), startGate(settings));
 
-        return sectionText(stored?.items ?? [], stored?.rev ?? 0, gate, settings.gate);
+        return sectionText(stored?.items ?? [], stored?.rev ?? 0, gate, settings);
     });
 }

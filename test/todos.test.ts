@@ -6,6 +6,8 @@ import { describe as group, it } from "node:test";
 import createTodos from "../todos.ts";
 import { cleanTasks, describe, setList } from "../todos/core.ts";
 import type { Task } from "../todos/core.ts";
+import { DEFAULT_SETTINGS } from "../todos/settings.ts";
+import type { Settings } from "../todos/settings.ts";
 // The routes take a ConversationId, which is a branded number at run time: a plain number stands in for it.
 const id = (value: number) => value as never;
 
@@ -364,7 +366,7 @@ group("the todos section", () => {
         conversation = 7,
         context = {},
         gate?: { on: boolean; cap: number; uncapped: boolean },
-        settings?: { gate: boolean; overview: boolean; cap: number; uncapped: boolean; cleanDays: number },
+        settings?: Partial<Settings>,
     ) => {
         const calls: unknown[][] = [];
         const input = {
@@ -510,6 +512,55 @@ group("the todos section", () => {
         );
 
         assert.equal(off.text, `${GUIDE}\n\n# TASKS\nThe list is empty.\n\n${revision(0)}`);
+    });
+
+    it("gives no section at all while the prompt setting is off, and the tool still writes the list", async () => {
+        const off = await render(new Map(), 7, {}, undefined, { prompt: false });
+
+        assert.equal(off.text, undefined);
+
+        // The switch is the section's alone: todo_write never reads the settings, so its write still lands.
+        const { extension, lists, request } = fakeWeb();
+        const items: Task[] = [{ text: "written with no section", status: "pending" }];
+        await extension.tools![0].execute(
+            { tasks: items, rev: 0 },
+            { conversationId: id(7), commit: request(7).commit } as never,
+            {} as never,
+        );
+
+        assert.deepEqual(lists.get(7), { items, rev: 1 });
+    });
+
+    it("gives the section again when the prompt setting is back on", async () => {
+        const off = await render(new Map(), 7, {}, undefined, { prompt: false });
+        const on = await render(new Map(), 7, {}, undefined, { prompt: true });
+
+        assert.equal(off.text, undefined);
+        assert.equal(on.text, `${GUIDE}\n\n# TASKS\nThe list is empty.\n\n${revision(0)}`);
+    });
+
+    it("uses promptText in place of the guide, and keeps the heading, the list, the revision, and the Persist line", async () => {
+        const lists = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
+        const { text } = await render(
+            lists,
+            7,
+            {},
+            { on: true, cap: 5, uncapped: false },
+            {
+                promptText: "My own guide for this session.",
+            },
+        );
+
+        assert.equal(
+            text,
+            `My own guide for this session.\n\n# TASKS\n1 task, 0 done:\n[>] one\n\n${revision(2)}\n\n${PERSIST_ON}`,
+        );
+        // The empty string is the built-in guide, not an empty line above the heading.
+        assert.equal(
+            (await render(lists, 7, {}, undefined, { promptText: "" })).text,
+            `${GUIDE}\n\n# TASKS\n1 task, 0 done:\n[>] one\n\n${revision(2)}`,
+        );
+        assert.deepEqual(DEFAULT_SETTINGS.promptText, "");
     });
 });
 

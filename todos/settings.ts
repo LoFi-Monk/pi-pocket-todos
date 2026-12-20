@@ -10,13 +10,15 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { Web, WebRequest } from "../_pocket.d.ts";
 import { MAX_TASKS } from "./core.ts";
 
-/** What a person can set for one session: the 2 features, the start of its next gate run, and the cleanup age. */
+/** What a person can set for one session: the 3 features, the start of its next gate run, and the cleanup age. */
 export type Settings = {
     gate: boolean;
     overview: boolean;
     cap: number;
     uncapped: boolean;
     cleanDays: number;
+    prompt: boolean;
+    promptText: string;
 };
 
 /**
@@ -31,13 +33,18 @@ export const DEFAULT_CLEAN_DAYS = 7;
 /** The most days the cleanup can be set to: a year. 0 is its own case, never. */
 export const MAX_CLEAN_DAYS = 365;
 
-/** Every feature on, cap 5, capped, cleanup after 7 days: what a session has before anyone changes anything. */
+/** The most characters the owner's own guide can hold: the built-in one is far shorter. */
+export const MAX_PROMPT_TEXT = 4000;
+
+/** Every feature on, the built-in guide, cap 5, capped, cleanup after 7 days: what a session has before anyone changes anything. */
 export const DEFAULT_SETTINGS: Settings = {
     gate: true,
     overview: true,
     cap: DEFAULT_CAP,
     uncapped: false,
     cleanDays: DEFAULT_CLEAN_DAYS,
+    prompt: true,
+    promptText: "",
 };
 
 /**
@@ -67,13 +74,16 @@ export function settingsOf(stored: Partial<Settings> | undefined): Settings {
         cap: typeof stored?.cap === "number" ? stored.cap : DEFAULT_SETTINGS.cap,
         uncapped: typeof stored?.uncapped === "boolean" ? stored.uncapped : DEFAULT_SETTINGS.uncapped,
         cleanDays: typeof stored?.cleanDays === "number" ? stored.cleanDays : DEFAULT_SETTINGS.cleanDays,
+        prompt: typeof stored?.prompt === "boolean" ? stored.prompt : DEFAULT_SETTINGS.prompt,
+        promptText: typeof stored?.promptText === "string" ? stored.promptText : DEFAULT_SETTINGS.promptText,
     };
 }
 
 /**
- * The settings from what the sheet sends: all 5 fields, checked. The cap has the gate's own bound, because it is
+ * The settings from what the sheet sends: all 7 fields, checked. The cap has the gate's own bound, because it is
  * the cap that the next gate run starts with: a whole number from 1 to the list's limit. The cleanup age is a whole
- * number of days from 0 (never) to a year.
+ * number of days from 0 (never) to a year. The prompt text is the owner's own guide, at most 4000 characters, and
+ * the empty string means the built-in one.
  */
 export function cleanSettings(value: unknown): Settings {
     const settings = value as {
@@ -82,6 +92,8 @@ export function cleanSettings(value: unknown): Settings {
         cap?: unknown;
         uncapped?: unknown;
         cleanDays?: unknown;
+        prompt?: unknown;
+        promptText?: unknown;
     } | null;
 
     if (typeof settings?.gate !== "boolean") {
@@ -108,7 +120,26 @@ export function cleanSettings(value: unknown): Settings {
         throw new Error(`cleanDays must be a whole number from 0 to ${MAX_CLEAN_DAYS}.`);
     }
 
-    return { gate: settings.gate, overview: settings.overview, cap, uncapped: settings.uncapped, cleanDays };
+    if (typeof settings.prompt !== "boolean") {
+        throw new Error("prompt must be true or false.");
+    }
+
+    const promptText = settings.promptText;
+
+    // The type check comes first: a number has no length, and a null would throw a worse word than this one.
+    if (typeof promptText !== "string" || promptText.length > MAX_PROMPT_TEXT) {
+        throw new Error(`promptText must be a string of at most ${MAX_PROMPT_TEXT} characters.`);
+    }
+
+    return {
+        gate: settings.gate,
+        overview: settings.overview,
+        cap,
+        uncapped: settings.uncapped,
+        cleanDays,
+        prompt: settings.prompt,
+        promptText,
+    };
 }
 
 /**
@@ -140,15 +171,19 @@ export function registerSettingsRoutes(web: Web) {
         "task-settings/:conversation",
         async (request) => {
             const conversation = sessionOf(request);
+            // The stored settings fill a field the body leaves out: a sheet that does not know a newer field yet
+            // must not reset it to its default. A session with none gets the defaults.
+            const stored = settingsOf(await request.snapshot(SettingsDoc, conversation, request.context));
+            const body = typeof request.body === "object" && request.body !== null ? request.body : {};
             let next: Settings;
 
             try {
-                next = cleanSettings(request.body);
+                next = cleanSettings({ ...stored, ...body });
             } catch (failure) {
                 throw web.error(400, failure instanceof Error ? failure.message : "Invalid settings.");
             }
 
-            // All 5 fields are written together, and the last choice wins: there is no revision, as for the gate.
+            // All 7 fields are written together, and the last choice wins: there is no revision, as for the gate.
             const saved = await request.commit(async (tx) => {
                 Object.assign(await tx.doc(SettingsDoc, conversation), next);
 
