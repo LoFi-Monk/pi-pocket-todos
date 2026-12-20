@@ -126,9 +126,11 @@ group("cleanTasks", () => {
         assert.throws(() => cleanTasks([{ status: "pending" }]), /Every task needs text/);
     });
 
-    it("refuses text longer than 200 characters", () => {
-        assert.throws(() => cleanTasks([{ text: "x".repeat(201), status: "done" }]), /200 characters at most/);
-        assert.equal(cleanTasks([{ text: "x".repeat(200), status: "done" }])[0].text.length, 200);
+    it("takes a paragraph, up to 2000 characters", () => {
+        // A paragraph is the point of the cap: the Add field takes several lines, so 1 line is not the unit.
+        assert.equal(cleanTasks([{ text: "x".repeat(500), status: "done" }])[0].text.length, 500);
+        assert.throws(() => cleanTasks([{ text: "x".repeat(2001), status: "done" }]), /2000 characters at most/);
+        assert.equal(cleanTasks([{ text: "x".repeat(2000), status: "done" }])[0].text.length, 2000);
     });
 
     it("refuses a status that is not pending, active, or done", () => {

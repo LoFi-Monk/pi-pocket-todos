@@ -457,7 +457,7 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     await shot("2-ticked");
 
     // Add one: 2 done of 4.
-    await page.fill(".td-add input", "new task");
+    await page.fill(".td-add textarea", "new task");
     await page.click(".td-add button");
     await page.waitForFunction(() => (window as any).__status?.text === "2/4");
     assert.deepEqual(await texts(), ["write the test", "read the panel", "ship it", "new task"]);
@@ -626,6 +626,81 @@ it("asks twice before clearing every task, and the two confirms stay apart", asy
     await page.close();
 });
 
+it("grows the Add field with its text, scrolls it past 40% of the window, and saves a long task", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    const field = page.locator(".td-add textarea");
+    const height = () =>
+        page.evaluate(() => document.querySelector(".td-add textarea")!.getBoundingClientRect().height);
+    // The inside of the field: its text height against the height it shows, so a test sees a scroll, not a guess.
+    const inside = () =>
+        page.evaluate(() => {
+            const field = document.querySelector(".td-add textarea")!;
+            const style = getComputedStyle(field);
+
+            return {
+                text: field.scrollHeight,
+                shown: field.clientHeight,
+                overflow: style.overflowY,
+                resize: style.resize,
+            };
+        });
+    const texts = () => page.$$eval(".td-text", (nodes) => nodes.map((node) => node.textContent));
+
+    // The field is a one-line textarea, not an input: it takes newlines, and it grows by itself, so no drag handle.
+    assert.equal(await field.count(), 1);
+    assert.equal(await field.getAttribute("rows"), "1");
+    assert.equal(await field.getAttribute("maxlength"), null, "the server's cap is the only one");
+    assert.equal((await inside()).resize, "none");
+
+    // 4 lines grow it, and all 4 show: it is not scrolling yet.
+    const start = await height();
+    await field.click();
+    for (let n = 1; n <= 4; n += 1) {
+        if (n > 1) await page.keyboard.press("Shift+Enter");
+        await page.keyboard.type(`line ${n}`);
+    }
+    const four = await height();
+    assert.ok(four > start, `4 lines gave ${four}px, against ${start}px for one`);
+    const short = await inside();
+    assert.ok(short.text <= short.shown, `4 lines do not fit: ${short.text}px of text in ${short.shown}px`);
+
+    // Shift+Enter is a newline, not an Add: 4 lines are still one draft, and no task arrived.
+    assert.equal(await field.inputValue(), "line 1\nline 2\nline 3\nline 4");
+    assert.equal(await page.locator(".td-task").count(), 3);
+
+    // Past 40% of the window the field keeps that height and scrolls inside: the list stays in view.
+    const viewport = page.viewportSize()!;
+    await field.fill(Array.from({ length: 60 }, (_, at) => `line ${at + 1}`).join("\n"));
+    const capped = await height();
+    assert.ok(capped <= viewport.height * 0.4 + 1, `${capped}px is more than 40% of ${viewport.height}px`);
+    const over = await inside();
+    assert.equal(over.overflow, "auto");
+    assert.ok(over.text > over.shown, `no scroll: ${over.text}px of text in ${over.shown}px`);
+
+    // Enter adds, as it did in the one-line field, and the field drops back to one line for the next task.
+    await field.fill("a task");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => (window as any).__status?.text === "1/4");
+    assert.equal(await field.inputValue(), "");
+    assert.ok(Math.abs((await height()) - start) <= 1, "the field is one line again after the add");
+
+    // A 500-character task saves and renders: the cap is for a paragraph now.
+    await field.fill("x".repeat(500));
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => (window as any).__status?.text === "1/5");
+    assert.equal((await texts()).at(-1)?.length, 500);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
 it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", async () => {
     const page: Page = await browser!.newPage();
     const failures: string[] = [];
@@ -672,7 +747,7 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
         { width: 56, height: 32 },
         "the cap field stays a compact number",
     );
-    const addBox = await page.locator(".td-add input").boundingBox();
+    const addBox = await page.locator(".td-add textarea").boundingBox();
     const gateBox = await page.locator(".td-gate-row").first().boundingBox();
     assert.ok(addBox && gateBox && Math.abs(addBox.x - gateBox.x) <= 1, "the gate row lines up with the Add field");
 
@@ -1037,7 +1112,7 @@ it("gives every panel control a 44 px target on a phone, and 24 px at least on a
         ".td-clear-unfinished",
         ".td-clear-tasks",
         ".td-gate-row",
-        ".td-add input",
+        ".td-add textarea",
         ".td-add .button",
     ];
 

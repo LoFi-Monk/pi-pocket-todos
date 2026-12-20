@@ -220,17 +220,46 @@ export default function setup(pocket) {
             );
         };
 
-        const add = (event) => {
-            event.preventDefault();
+        /**
+         * Grow the field to its text, up to the CSS cap, past which it scrolls inside. The height goes back to
+         * auto first: an inline height is a floor, so the box could never shrink past it.
+         */
+        const grow = (field) => {
+            field.style.height = "auto";
+            // scrollHeight leaves out the border: add its 2 px, or the last line sits under the edge.
+            field.style.height = `${field.scrollHeight + 2}px`;
+        };
 
-            const text = draft.trim().slice(0, 200);
+        const add = (field) => {
+            const text = draft.trim();
 
             if (text === "") {
                 return;
             }
 
+            // The grown height would stay on the empty field, so the next task starts on one line.
+            field.style.height = "";
             setDraft("");
             write([...shown.items, { text, status: "pending" }]);
+        };
+
+        const submit = (event) => {
+            event.preventDefault();
+            add(event.currentTarget.querySelector("textarea"));
+        };
+
+        const edit = (event) => {
+            setDraft(event.currentTarget.value);
+            grow(event.currentTarget);
+        };
+
+        const keys = (event) => {
+            // Enter adds, as it did in the one-line field, and Shift+Enter keeps the newline a paragraph needs.
+            // An IME uses Enter to confirm its text, so a composing key must never add.
+            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                add(event.currentTarget);
+            }
         };
 
         /**
@@ -391,15 +420,15 @@ export default function setup(pocket) {
                           </button>
                       </div>`
             }
-            <form class="td-add" onSubmit=${add}>
-                <input
-                    type="text"
-                    maxlength="200"
+            <form class="td-add" onSubmit=${submit}>
+                <textarea
+                    rows="1"
                     placeholder="Add a task"
                     aria-label="Add a task"
                     value=${draft}
-                    onInput=${(event) => setDraft(event.currentTarget.value)}
-                />
+                    onInput=${edit}
+                    onKeyDown=${keys}
+                ></textarea>
                 <button class="button" type="submit">Add</button>
             </form>
             ${

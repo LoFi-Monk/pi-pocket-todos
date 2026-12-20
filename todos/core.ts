@@ -13,8 +13,11 @@ export type Task = { text: string; status: Status };
 /** A list has this many tasks at most. The gate's cap uses it too: a continuation is for at least one task. */
 export const MAX_TASKS = 50;
 
-/** A task is one line of this many characters at most. */
-const MAX_TEXT = 200;
+/**
+ * A task is one line of this many characters at most. A paragraph fits: the Add field takes newlines, and they
+ * become spaces here. It stays bounded, since the list goes into every request's prompt section.
+ */
+const MAX_TEXT = 2000;
 
 /**
  * Each session's tasks, in order, with the revision of the list and when it last changed. A write lands only when
@@ -38,7 +41,7 @@ export const Tasks = defineDoc<{ items: Task[]; rev: number; touchedAt?: number 
 export const CHANGED = "The list changed since you read it; set the whole list again from this one.";
 
 /**
- * The list as it is stored, from what the tool or the panel gives: at most 50 tasks, each one line of at most 200
+ * The list as it is stored, from what the tool or the panel gives: at most 50 tasks, each one line of at most 2000
  * characters. It throws words for the model and for the person.
  */
 export function cleanTasks(value: unknown): Task[] {

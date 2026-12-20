@@ -322,14 +322,25 @@
 
 .td-add {
     display: flex;
+    /* The field grows down from its first line, so the button stays beside the last one, where the caret is. */
+    align-items: flex-end;
     gap: 8px;
     /* The field keeps the bottom when the list is empty and no clear row pushes it: the panel fills its body. */
     margin-top: auto;
 }
 
-.td-add input {
+.td-add textarea {
     flex: 1;
     min-width: 0;
+    /* The height comes from the text (index.js), so the drag handle would only fight it. */
+    resize: none;
+    /* The border is inside the height that index.js sets from scrollHeight + 2. */
+    box-sizing: border-box;
+    /* Past this the field scrolls inside: 40% of the window leaves the list and the header in view. */
+    max-height: 40dvh;
+    overflow-y: auto;
+    /* One line reads like the input it replaces, and a long task wraps instead of running off the side. */
+    line-height: 1.4;
 }
 
 .td-add .button {
@@ -337,7 +348,7 @@
 }
 
 /* The field and its button are the panel's main action, so they keep a 44 px height on every pointer. */
-.td-add input,
+.td-add textarea,
 .td-add .button {
     min-height: 44px;
 }
