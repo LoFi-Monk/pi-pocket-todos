@@ -145,6 +145,10 @@ const PAGE = `<!doctype html>
 
             const fail = (message, status) => Object.assign(new Error(message), { status });
 
+            // A settings read that the test holds open, to see the window between a session switch and its load.
+            const heldSettings = new Map();
+            const heldWaiters = [];
+
             async function api(path, body) {
                 const settingsMatch = path.match(/^task-settings\\/(\\d+)$/);
 
@@ -160,7 +164,13 @@ const PAGE = `<!doctype html>
                         promptText: "",
                     };
 
-                    if (body === undefined) return { ...stored };
+                    if (body === undefined) {
+                        if (heldSettings.get(id)) {
+                            await new Promise((resolve) => heldWaiters.push({ id, resolve }));
+                        }
+
+                        return { ...stored };
+                    }
 
                     // The server's own rule (todos/settings.ts): a wording over 4000 characters is refused and
                     // nothing is stored, so the sheet's warning and its kept draft are the real ones.
@@ -269,6 +279,14 @@ const PAGE = `<!doctype html>
             window.__settingsWrites = settingsWrites;
             window.__railRemoved = () => railRemoved;
             window.__fire = (name, data) => handlers.get(name)?.(data);
+            window.__holdSettings = (id) => heldSettings.set(id, true);
+            window.__releaseSettings = (id) => {
+                heldSettings.set(id, false);
+
+                for (const waiter of heldWaiters.filter((waiter) => waiter.id === id)) {
+                    waiter.resolve();
+                }
+            };
             // The tab's route changes: the app calls each onConversation listener with the new id, null on Home.
             window.__setConversation = (id) => {
                 conversation = id;
@@ -571,6 +589,50 @@ it("keeps a queued save on its own session's settings after a session switch", a
     assert.equal(saved.conversation, 8);
     assert.equal(saved.cap, 8);
     assert.equal(saved.promptText, "For eight.");
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("does not save with the previous session's values while the new session loads", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    // A saved wording in session 7, so the sheet and the queue hold 7's values.
+    await page.fill(".td-setting-prompt-text", "Seven's wording.");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForFunction(() => (window as any).__settings()?.promptText === "Seven's wording.");
+
+    // Open session 8, whose settings answer is held: the sheet still shows session 7's values.
+    await page.evaluate(() => (window as any).__holdSettings(8));
+    await page.evaluate(() => (window as any).__setConversation(8));
+    await page.waitForFunction(
+        () =>
+            (document.querySelector(".td-setting-prompt-text") as HTMLTextAreaElement | null)?.value ===
+            "Seven's wording.",
+    );
+
+    // A tap in that window must not write 7's cap and wording into session 8.
+    await page.click(".td-setting-prompt");
+    await page.evaluate(() => (window as any).__releaseSettings(8));
+    await page.waitForFunction(
+        () =>
+            (document.querySelector(".td-setting-prompt-text") as HTMLTextAreaElement | null)?.value ===
+            "Eight's wording",
+    );
+
+    assert.deepEqual(
+        await page.evaluate(() => (window as any).__settingsWrites.filter((write: any) => write.conversation === 8)),
+        [],
+    );
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.cap), 8);
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.prompt), true);
 
     assert.deepEqual(failures, []);
 

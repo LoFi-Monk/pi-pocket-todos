@@ -95,7 +95,19 @@ export default function setupSettings(pocket) {
                 .catch(() => {})
                 .then(async () => {
                     // Only this session's last answer is a base: after a switch, the other session's values are not.
-                    const base = queue.conversation === conversation && queue.latest !== null ? queue.latest : state;
+                    // A state from another session is no base either, while the new one's settings load.
+                    const base =
+                        queue.conversation === conversation && queue.latest !== null
+                            ? queue.latest
+                            : state.conversation === conversation
+                              ? state
+                              : null;
+
+                    // Never write another session's values: the tap waits for the settings to load.
+                    if (base === null) {
+                        return;
+                    }
+
                     const next = {
                         gate: base.gate,
                         overview: base.overview,
@@ -293,6 +305,11 @@ export default function setupSettings(pocket) {
 
             return;
         }
+
+        // Until this session's settings arrive, the queue holds nothing for it: a save in that window must not
+        // build on the session that was shown before.
+        queue.conversation = conversation;
+        queue.latest = null;
 
         pocket.api(`task-settings/${conversation}`).then(
             (answer) => {
