@@ -103,7 +103,8 @@ export default function setupSettings(pocket) {
                               ? state
                               : null;
 
-                    // Never write another session's values: the tap waits for the settings to load.
+                    // No base belongs to this session yet, so the save is dropped: the person taps again once its
+                    // settings load. Writing the previous session's values would be worse.
                     if (base === null) {
                         return;
                     }
