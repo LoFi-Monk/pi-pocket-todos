@@ -1,5 +1,8 @@
 #!/bin/sh
 # No check, no go: a commit only lands when the tests pass.
 # Git's hook shell can miss node's folder, so add it when it exists.
-[ -d "/c/Program Files/nodejs" ] && PATH="/c/Program Files/nodejs:$PATH"
+[ -d "/c/Program Files/nodejs" ] && export PATH="/c/Program Files/nodejs:$PATH"
+# The board guard: a staged board file is refused by name; a delete passes.
+node scripts/board-guard.mjs || exit 1
+
 npm run check
