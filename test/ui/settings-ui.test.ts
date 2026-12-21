@@ -119,6 +119,19 @@ const PAGE = `<!doctype html>
                         promptText: "",
                     },
                 ],
+                // A second session with its own values, for the save-after-a-switch case.
+                [
+                    8,
+                    {
+                        gate: true,
+                        overview: true,
+                        cap: 8,
+                        uncapped: false,
+                        cleanDays: 7,
+                        prompt: true,
+                        promptText: "Eight's wording",
+                    },
+                ],
             ]);
             const settingsWrites = [];
             const opened = [];
@@ -522,6 +535,42 @@ it("flips the prompt switch, saves the custom wording, and refuses an over-long 
     assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "Later wording.");
     // The refused text stays in the field, so it is not lost.
     assert.equal((await page.inputValue(".td-setting-prompt-text")).length, 4001);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("keeps a queued save on its own session's settings after a session switch", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    // Save in session 7, so its answer is the last one the queue knows.
+    await page.fill(".td-setting-prompt-text", "Seven's wording.");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForFunction(() => (window as any).__settings()?.promptText === "Seven's wording.");
+
+    // Another session, with other values: the sheet shows 8's own settings.
+    await page.evaluate(() => (window as any).__setConversation(8));
+    await page.waitForFunction(
+        () =>
+            (document.querySelector(".td-setting-prompt-text") as HTMLTextAreaElement | null)?.value ===
+            "Eight's wording",
+    );
+
+    // A save there carries 8's values, not session 7's last answer.
+    await page.fill(".td-setting-prompt-text", "For eight.");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForFunction(() => (window as any).__settings()?.promptText === "For eight.");
+    const saved = await page.evaluate(() => (window as any).__settingsWrites.at(-1));
+    assert.equal(saved.conversation, 8);
+    assert.equal(saved.cap, 8);
+    assert.equal(saved.promptText, "For eight.");
 
     assert.deepEqual(failures, []);
 

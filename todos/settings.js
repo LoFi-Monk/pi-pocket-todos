@@ -34,13 +34,19 @@ export default function setupSettings(pocket) {
     /** What the panel's, the overview's, and the sheet's drawings listen to. */
     const listeners = new Set();
     /**
-     * The saves run one at a time, each on the last answer: a switch tapped while the wording field saves cannot
-     * send the wording it saw before that save. `latest` is that answer; null means the sheet's own state is the base.
+     * The saves run one at a time, each on the last answer of its session: a switch tapped while the wording field
+     * saves cannot send the wording it saw before that save. `conversation` and `latest` say which session that
+     * answer belongs to, so a save never starts from another session's settings; null means the drawing's state is
+     * the base.
      */
-    const queue = { pending: Promise.resolve(), latest: null };
+    const queue = { pending: Promise.resolve(), conversation: null, latest: null };
 
     const publish = (conversation, settings, error = null) => {
         value = { conversation, ...DEFAULTS, ...settings, error };
+
+        // Every drawing of a session updates the base of its next save: a load, an event, or a save's answer.
+        queue.conversation = conversation;
+        queue.latest = conversation === null ? null : { ...DEFAULTS, ...settings };
 
         for (const listener of listeners) {
             listener(value);
@@ -88,7 +94,8 @@ export default function setupSettings(pocket) {
             queue.pending = queue.pending
                 .catch(() => {})
                 .then(async () => {
-                    const base = queue.latest ?? state;
+                    // Only this session's last answer is a base: after a switch, the other session's values are not.
+                    const base = queue.conversation === conversation && queue.latest !== null ? queue.latest : state;
                     const next = {
                         gate: base.gate,
                         overview: base.overview,
@@ -103,7 +110,12 @@ export default function setupSettings(pocket) {
                     try {
                         const answer = await pocket.api(`task-settings/${conversation}`, next);
 
-                        queue.latest = answer;
+                        // The person may have opened another session while it saved: its sheet keeps its own
+                        // values, and its draft is not cleared by this answer.
+                        if (pocket.conversationId() !== conversation) {
+                            return;
+                        }
+
                         publish(conversation, answer);
                         done?.();
                     } catch (failure) {
