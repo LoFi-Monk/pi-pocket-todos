@@ -942,10 +942,11 @@
 
 .td-setting-switch[aria-checked="true"] .td-setting-switch-knob {
     background: var(--accent-ink);
+    /* The track's inside is 42 px: the 12 px knob plus 30 px of travel lands it at the right padding. */
     transform: translateX(30px);
 }
 
-.td-setting-switch[aria-checked="false"]:hover .td-setting-switch-track {
+.td-setting-switch:hover:not(:disabled) .td-setting-switch-track {
     border-color: var(--accent);
 }
 

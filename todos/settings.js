@@ -33,6 +33,11 @@ export default function setupSettings(pocket) {
     let value = { conversation: null, ...DEFAULTS, error: null };
     /** What the panel's, the overview's, and the sheet's drawings listen to. */
     const listeners = new Set();
+    /**
+     * The saves run one at a time, each on the last answer: a switch tapped while the wording field saves cannot
+     * send the wording it saw before that save. `latest` is that answer; null means the sheet's own state is the base.
+     */
+    const queue = { pending: Promise.resolve(), latest: null };
 
     const publish = (conversation, settings, error = null) => {
         value = { conversation, ...DEFAULTS, ...settings, error };
@@ -71,7 +76,8 @@ export default function setupSettings(pocket) {
         }, []);
 
         // `done` runs only when the route took the write: the wording clears its draft then, and keeps it on a
-        // refusal, so the person's text stays on screen to fix.
+        // refusal, so the person's text stays on screen to fix. The save joins the queue, so it reads the settings
+        // that the save before it left, not the ones this drawing began with.
         const save = (patch, done) => {
             const conversation = pocket.conversationId();
 
@@ -79,24 +85,31 @@ export default function setupSettings(pocket) {
                 return;
             }
 
-            const next = {
-                gate: state.gate,
-                overview: state.overview,
-                cap: state.cap,
-                uncapped: state.uncapped,
-                cleanDays: state.cleanDays,
-                prompt: state.prompt,
-                promptText: state.promptText,
-                ...patch,
-            };
+            queue.pending = queue.pending
+                .catch(() => {})
+                .then(async () => {
+                    const base = queue.latest ?? state;
+                    const next = {
+                        gate: base.gate,
+                        overview: base.overview,
+                        cap: base.cap,
+                        uncapped: base.uncapped,
+                        cleanDays: base.cleanDays,
+                        prompt: base.prompt,
+                        promptText: base.promptText,
+                        ...patch,
+                    };
 
-            pocket.api(`task-settings/${conversation}`, next).then(
-                (answer) => {
-                    publish(conversation, answer);
-                    done?.();
-                },
-                (failure) => setState({ ...state, error: failure.message }),
-            );
+                    try {
+                        const answer = await pocket.api(`task-settings/${conversation}`, next);
+
+                        queue.latest = answer;
+                        publish(conversation, answer);
+                        done?.();
+                    } catch (failure) {
+                        setState({ ...base, error: failure.message });
+                    }
+                });
         };
 
         /**
@@ -141,15 +154,15 @@ export default function setupSettings(pocket) {
                 </span>
                 ${Check("td-setting-overview", state.overview, (event) => save({ overview: event.currentTarget.checked }))}
             </label>
-            <div class="td-setting">
+            <label class="td-setting">
                 <span>
                     Show the task list prompt
                     <span class="muted small">Give Pi the task list and its rules in every request.</span>
                 </span>
-                ${Switch("td-setting-prompt", state.prompt, "Show the task list prompt", (event) =>
-                    save({ prompt: event.currentTarget.getAttribute("aria-checked") !== "true" }),
+                ${Switch("td-setting-prompt", state.prompt, "Show the task list prompt", () =>
+                    save({ prompt: !state.prompt }),
                 )}
-            </div>
+            </label>
             <label class="td-setting td-setting-stack">
                 <span>
                     Custom prompt wording
@@ -176,7 +189,7 @@ export default function setupSettings(pocket) {
                 ${
                     promptDraft !== null && promptDraft.length > MAX_PROMPT_TEXT
                         ? html`<p class="td-warn td-setting-warning" role="alert">
-                              At most ${MAX_PROMPT_TEXT} characters: the rest is not saved.
+                              At most ${MAX_PROMPT_TEXT} characters: an over-long wording is not saved.
                           </p>`
                         : null
                 }
@@ -248,7 +261,7 @@ export default function setupSettings(pocket) {
                     onBlur=${() => setCleanEditing(false)}
                 />
             </label>
-            ${state.error === null ? null : html`<p class="td-error small" role="alert">${state.error}</p>`}
+            ${state.error === null ? null : html`<p class="td-warn td-setting-error small" role="alert">${state.error}</p>`}
         </div>`;
     }
 

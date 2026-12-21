@@ -34,6 +34,7 @@ The Tasks extension is one face in three places: the panel beside the conversati
 - The task timeline keeps its own two roles: the pending circle (ring) holds 3:1 or more on the panel in both modes, and the dotted connector stays quieter than the circle - a faint hairline in light, about 2.6:1 in dark so it reads on the ink ground.
 - A glyph on a fill reads by contrast: accent-ink on accent, on success. In light mode success and warning darken to hold 4.5:1 on their grounds.
 - A refused write is a bordered alert at 14 px above the list it explains, not a footnote under it.
+- In the settings sheet an inline field warning takes the warning colour, also when the route refuses the value. The Danger roles stay for the refused-write notice, error lines, delete hover, and Stop loop.
 
 ## Type
 

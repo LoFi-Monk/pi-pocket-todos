@@ -220,7 +220,13 @@ const PAGE = `<!doctype html>
                     sheetSpec = spec;
                     return { update() {}, remove() {} };
                 },
-                openSheet: (id) => opened.push(id),
+                openSheet: (id) => {
+                    opened.push(id);
+                    // The app closes the sheet and opens it again: a fresh mount, with no draft left over.
+                    const holder = document.getElementById("sheet");
+                    render(null, holder);
+                    render(h(sheetSpec.component, {}), holder);
+                },
                 page: (spec) => {
                     pageSpec = spec;
                     return { update() {}, remove() {} };
@@ -484,24 +490,36 @@ it("flips the prompt switch, saves the custom wording, and refuses an over-long 
     await page.waitForFunction(() => (window as any).__settings()?.prompt === true);
     assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "true");
 
-    // A wording typed and left saves, and focusing the field again shows what was stored.
+    // A wording typed and left saves, and closing and opening the sheet again shows what was stored.
     await page.fill(".td-setting-prompt-text", "Keep it short.");
     await page.locator(".td-setting-prompt-text").blur();
     await page.waitForFunction(() => (window as any).__settings()?.promptText === "Keep it short.");
-    await page.focus(".td-setting-prompt-text");
+    await page.click("#panel .td-gear");
     assert.equal(await page.inputValue(".td-setting-prompt-text"), "Keep it short.");
 
-    // Empty saves "", which the section reads as the built-in wording.
+    // Empty saves "", which the section reads as the built-in wording, and it reopens empty with its placeholder.
     await page.fill(".td-setting-prompt-text", "");
     await page.locator(".td-setting-prompt-text").blur();
     await page.waitForFunction(() => (window as any).__settings()?.promptText === "");
+    await page.click("#panel .td-gear");
+    assert.equal(await page.inputValue(".td-setting-prompt-text"), "");
+
+    // A wording typed and the switch tapped before it saves: the queued saves keep both changes.
+    await page.fill(".td-setting-prompt-text", "Later wording.");
+    await page.click(".td-setting-prompt");
+    await page.waitForFunction(() => {
+        const settings = (window as any).__settings();
+
+        return settings?.promptText === "Later wording." && settings?.prompt === false;
+    });
+    assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "false");
 
     // Over 4000 characters: the warning shows while typing, the route refuses the write, and nothing is stored.
     await page.fill(".td-setting-prompt-text", "x".repeat(4001));
     assert.match((await page.textContent(".td-setting-warning")) ?? "", /At most 4000 characters/);
     await page.locator(".td-setting-prompt-text").blur();
-    await page.waitForSelector(".td-error");
-    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "");
+    await page.waitForSelector(".td-setting-error");
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "Later wording.");
     // The refused text stays in the field, so it is not lost.
     assert.equal((await page.inputValue(".td-setting-prompt-text")).length, 4001);
 
