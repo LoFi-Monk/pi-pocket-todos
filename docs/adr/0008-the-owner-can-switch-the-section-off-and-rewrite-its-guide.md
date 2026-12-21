@@ -1,6 +1,18 @@
 # ADR 0008: The owner can switch the section off and rewrite its guide
 
-Status: accepted, 2026-12-20.
+Status: accepted, 2026-12-20. Amended 2026-12-21 by the cto: the custom guide is armed by a switch.
+
+## Amendment: the custom guide is armed by a switch
+
+After the first release the owner asked for the field to open pre-filled with the words in effect, and for an explicit switch instead of the invisible "blank means built-in" rule. Decided:
+
+1. **A new field, `useCustomPrompt`, boolean, off by default.** The effective guide is the armed, non-empty `promptText`; otherwise the built-in one. A non-empty `promptText` no longer applies on its own - point 3 above now reads "the armed, non-empty `promptText` replaces the guide paragraph only".
+2. **The pair is never armed with empty words.** A write that would leave the stored settings armed with no text answers 400 with words and stores nothing. The check runs on the merged result, not the body: a partial write that only arms is fine when the wording is already stored.
+3. **The sheet is a draft editor.** The switch sits beside the "Custom prompt wording" title: off - the built-in wording applies and the field below is a dimmed, editable draft; on - the field's words apply. The settings read carries the built-in guide's words so the sheet pre-fills from one source; the pinned text never gets a second copy in the browser module.
+4. **A session that already holds custom wording keeps it as its draft and follows the built-in until it arms it.** The feature is a day old and the routes are owner-only, so the quiet period is the owner's own choice to make.
+5. **A fork starts unarmed**, as `fork: "initial"` gives every default: an armed custom guide is a deliberate act, not an inheritance.
+
+The exact-text tests still pin the built-in wording and the assembled tail; an armed guide is data, chosen and visible.
 
 ## Context
 
