@@ -29,12 +29,27 @@ export type GateState = { on: boolean; cap: number; uncapped: boolean };
 export const GATE_EVENT = "todos-gate";
 
 /**
- * What one arming of the gate remembers, under the gate's `run`: how many continuations the loop took, and the last
- * answers that got one. It is not keyed by the run's task: a continuation hands the run to a new generation task
- * (Pi Durable's `handOver`), so the task id changes at every answer. The loop's reset points are the gate going on
- * or off, and the list having no task left.
+ * What a `todos-gate` event carries: the effective gate, and - from the loop's step - the continuation count, and the
+ * reason when it ended. A gate write sends only the gate, as it always did.
  */
-export type RunState = { count: number; answers: string[] };
+export type GateNews = {
+    conversation: ConversationId;
+    gate: GateState;
+    count?: number;
+    ended?: LoopEnd;
+};
+
+/**
+ * What one arming of the gate remembers, under the gate's `run`: how many continuations the loop took, the last
+ * answers that got one, and why it ended when it did. It is not keyed by the run's task: a continuation hands the run
+ * to a new generation task (Pi Durable's `handOver`), so the task id changes at every answer. The loop's reset points
+ * are the gate going on or off, and the list having no task left. `ended` is display bookkeeping: it lets the loop's
+ * end reach the panel once, not at every answer after it.
+ */
+export type RunState = { count: number; answers: string[]; ended?: LoopEnd };
+
+/** Why a loop ended: every task is done, or the cap stopped it. */
+export type LoopEnd = "done" | "cap";
 
 /** A fresh loop state: no continuation yet. */
 export const emptyRun = (): RunState => ({ count: 0, answers: [] });
@@ -45,6 +60,9 @@ export const emptyRun = (): RunState => ({ count: 0, answers: [] });
  * armed follows the gear's cap.
  */
 export type StoredGate = { on?: boolean; cap?: number; uncapped?: boolean; run?: RunState };
+
+/** The loop's continuation count, as the Persist row shows it: 0 when no loop has run. */
+export const countOf = (stored: StoredGate | undefined): number => stored?.run?.count ?? 0;
 
 /**
  * The gate's settings and run state, in their own document: the list and its revision stay exactly as they are.
@@ -82,6 +100,9 @@ export function gateOf(
         uncapped: typeof stored?.uncapped === "boolean" ? stored.uncapped : start.uncapped,
     };
 }
+
+/** The gate read's answer: the effective gate, and the loop's count for the row. */
+export type GateRead = GateState & { count: number };
 
 /** A write's fields: only those the person touched. */
 export type GatePatch = Partial<GateState>;
@@ -225,6 +246,8 @@ export function gateStep(web: Web) {
                 // The gate as it stands after a turn-off, when it was on: what the tabs must hear, sent after the
                 // commit, so a rolled-back commit sends nothing.
                 let changed: GateState | undefined;
+                // What the row must hear from the loop itself: a new count, or why it ended.
+                let news: GateNews | undefined;
 
                 const decision = await runtime.commit(async (tx) => {
                     const doc = await tx.doc(GateDoc, conversation);
@@ -257,35 +280,59 @@ export function gateStep(web: Web) {
                         return terminal(null);
                     }
 
-                    // Nothing is left: the loop is over, so the next one starts with a fresh count.
+                    // A gate that was never set takes the cap and uncapped flag of the settings' defaults.
+                    const gate = gateOf(doc, startGate(settings));
+                    const state = doc.run ?? emptyRun();
+
+                    // Nothing is left: the loop is over, so the next one starts with a fresh count. A loop that
+                    // ran says once that every task is done; the marker keeps it from saying it at every answer.
                     if (remaining === 0) {
-                        doc.run = emptyRun();
+                        if (state.count > 0 && state.ended !== "done") {
+                            doc.run = { ...emptyRun(), ended: "done" };
+                            news = { conversation, gate, count: 0, ended: "done" };
+                        } else {
+                            doc.run = state.ended === "done" ? state : emptyRun();
+                        }
 
                         return terminal(null);
                     }
 
-                    // A gate that was never set takes the cap and uncapped flag of the settings' defaults.
-                    const gate = gateOf(doc, startGate(settings));
                     const step = nextStep({
                         gate,
-                        state: doc.run ?? emptyRun(),
+                        state,
                         answer: answer === undefined ? undefined : String(answer),
                         remaining,
                     });
 
                     if (!step.go) {
+                        // The cap is the reason to name when it stopped the loop: once, not at every answer after.
+                        if (
+                            answer !== undefined &&
+                            !gate.uncapped &&
+                            step.state.count >= gate.cap &&
+                            step.state.ended !== "cap"
+                        ) {
+                            doc.run = { ...step.state, ended: "cap" };
+                            news = { conversation, gate, count: step.state.count, ended: "cap" };
+                        }
+
                         return terminal(null);
                     }
 
                     // Only the loop state is written: a cap the person never chose stays absent, so the gear's
                     // cap still reaches this session at every read.
                     doc.run = step.state;
+                    news = { conversation, gate, count: step.state.count };
 
                     return terminal({ continue: continueMessage(step.state.count, gate) });
                 }, context);
 
                 if (changed !== undefined) {
                     web.send(GATE_EVENT, { conversation, gate: changed });
+                }
+
+                if (news !== undefined) {
+                    web.send(GATE_EVENT, news);
                 }
 
                 return decision;
@@ -370,9 +417,13 @@ export function registerGateRoutes(web: Web) {
     web.route("GET", "tasks/:conversation/gate", async (request) => {
         const conversation = sessionOf(request);
         const settings = settingsOf(await request.snapshot(SettingsDoc, conversation, request.context));
+        const doc = await request.snapshot(GateDoc, conversation, request.context);
 
-        // Only the settings: the run state is the gate's own business. A gate never set starts at the defaults.
-        return gateOf(await request.snapshot(GateDoc, conversation, request.context), startGate(settings));
+        // The effective gate, and how many continuations the loop took: the row shows the count, and the ring is
+        // still the gate's own business. A gate never set starts at the settings' defaults.
+        const read: GateRead = { ...gateOf(doc, startGate(settings)), count: countOf(doc) };
+
+        return read;
     });
 
     web.route("POST", "tasks/:conversation/gate", async (request) => {

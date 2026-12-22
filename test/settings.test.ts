@@ -390,6 +390,7 @@ group("the gate's defaults", () => {
             on: false,
             cap: 9,
             uncapped: true,
+            count: 0,
         });
     });
 
@@ -400,6 +401,7 @@ group("the gate's defaults", () => {
             on: true,
             cap: 3,
             uncapped: false,
+            count: 0,
         });
     });
 });

@@ -42,6 +42,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R20.** Stop loop turns the gate off through its route, and the app's Stop stays the way to abort a run: the extension never calls the internal abort route. `settled`. Check: `todos-ui.test.ts`.
 - **R21.** The section adds one line while the gate is on - "**Persist is on:** You will automatically continue until all tasks are done, so keep working and mark each task done as it finishes. Only pause if blocked; the user can stop anytime with Stop loop." - with no number from it, so a cap change does not change the text. `settled`. Check: `todos.test.ts`. See ADR 0005.
 - **R22.** The loop's count and ring reset only when the gate is armed or disarmed, or when no task remains. `settled`. Check: `gate.test.ts`. See ADR 0003.
+- **R58.** While a loop runs the Persist row shows the continuation count against its cap, and the event that disarms the loop raises one info notice naming the reason it ended. `settled`. Check: `gate.test.ts`, `todos-ui.test.ts`.
 
 ## The overview
 

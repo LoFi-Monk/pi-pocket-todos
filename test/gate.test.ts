@@ -414,8 +414,8 @@ group("the step task", () => {
             outcome: { status: "completed", result: { continue: continueMessage(1, ON) } },
         });
         assert.deepEqual(gateDoc(fake).run, { count: 1, answers: ["42"] });
-        // A continuation keeps the gate as it was: no gate event.
-        assert.deepEqual(fake.sent, []);
+        // The continuation tells the row its count: the gate itself is unchanged.
+        assert.deepEqual(fake.sent, [{ name: "todos-gate", data: { conversation: 7, gate: ON, count: 1 } }]);
     });
 
     it("counts past 1 and stops at the cap, so a later write lands", async () => {
@@ -432,7 +432,36 @@ group("the step task", () => {
 
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
         // The 3rd answer changed nothing: the cap stopped it before the ring.
-        assert.deepEqual(gateDoc(fake).run, { count: 2, answers: ["43", "42"] });
+        assert.deepEqual(gateDoc(fake).run, { count: 2, answers: ["43", "42"], ended: "cap" });
+        // The end reaches the row once: the next answer at the cap says nothing again.
+        assert.deepEqual(fake.sent.at(-1), {
+            name: "todos-gate",
+            data: { conversation: 7, gate: { ...ON, cap: 2 }, count: 2, ended: "cap" },
+        });
+        const sent = fake.sent.length;
+
+        fake.setLive(45);
+        await fake.runStep(await ask(fake));
+        assert.equal(fake.sent.length, sent);
+    });
+
+    it("says once that the loop finished when every task is done", async () => {
+        const fake = fakeWeb({
+            gate: { ...ON, run: { count: 2, answers: ["43", "42"] } },
+            list: [{ text: "one", status: "done" }],
+        });
+
+        await fake.runStep(await ask(fake));
+
+        assert.deepEqual(fake.sent, [
+            { name: "todos-gate", data: { conversation: 7, gate: ON, count: 0, ended: "done" } },
+        ]);
+        assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [], ended: "done" });
+
+        // A later answer at the same end says nothing new.
+        fake.setLive(44);
+        await fake.runStep(await ask(fake));
+        assert.equal(fake.sent.length, 1);
     });
 
     it("ignores the cap when uncapped", async () => {
@@ -577,7 +606,7 @@ group("the step task", () => {
         await fake.runStep(await ask(fake));
 
         assert.deepEqual(fake.outcome(), { status: "terminal", outcome: { status: "completed", result: null } });
-        assert.deepEqual(gateDoc(fake).run, { count: 2, answers: ["43", "42"] });
+        assert.deepEqual(gateDoc(fake).run, { count: 2, answers: ["43", "42"], ended: "cap" });
     });
 
     it("keeps the replay ring across generation tasks", async () => {
@@ -622,8 +651,9 @@ group("the step task", () => {
         // The same end as Stop loop: the gate is off, and the loop state is cleared.
         assert.equal(gateDoc(fake).on, false);
         assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
-        // The overview's badge reads the gate, so the disarm is sent to the tabs.
+        // The overview's badge reads the gate, so the disarm is sent to the tabs, after the continuation's count.
         assert.deepEqual(fake.sent, [
+            { name: "todos-gate", data: { conversation: 7, gate: ON, count: 1 } },
             { name: "todos-gate", data: { conversation: 7, gate: { on: false, cap: 5, uncapped: false } } },
         ]);
 
@@ -641,6 +671,18 @@ group("the gate routes", () => {
             on: false,
             cap: DEFAULT_CAP,
             uncapped: false,
+            count: 0,
+        });
+    });
+
+    it("carries the loop's count in the read, and not the ring", async () => {
+        const { routes, request } = fakeWeb({ gate: { ...ON, run: { count: 2, answers: ["42"] } } });
+
+        assert.deepEqual(await routes.get("GET tasks/:conversation/gate")!(request(7)), {
+            on: true,
+            cap: DEFAULT_CAP,
+            uncapped: false,
+            count: 2,
         });
     });
 
@@ -649,7 +691,7 @@ group("the gate routes", () => {
         const next = { on: true, cap: 3, uncapped: true };
 
         assert.deepEqual(await routes.get("POST tasks/:conversation/gate")!(request(7, { body: next })), next);
-        assert.deepEqual(await routes.get("GET tasks/:conversation/gate")!(request(7)), next);
+        assert.deepEqual(await routes.get("GET tasks/:conversation/gate")!(request(7)), { ...next, count: 0 });
     });
 
     it("sends no event on a read", async () => {
@@ -770,6 +812,7 @@ group("the gate routes", () => {
             on: false,
             cap: DEFAULT_CAP,
             uncapped: false,
+            count: 0,
         });
     });
 

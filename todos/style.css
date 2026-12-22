@@ -387,6 +387,11 @@
     white-space: nowrap;
 }
 
+/* The loop's count beside the switch: a count, so tabular digits, in the row's own quiet colour. */
+.td-gate-count {
+    font-variant-numeric: tabular-nums;
+}
+
 /* The cap reads as a small number, not a text box: 56 px holds 2 digits with padding, one field tall,
    right-aligned. */
 .td-cap {
