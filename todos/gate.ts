@@ -15,7 +15,7 @@ import {
 import type { ConversationId, YieldDecision } from "@earendil-works/pi-durable";
 
 import type { Host, Web, WebRequest } from "../_pocket.d.ts";
-import { MAX_TASKS, Tasks } from "./core.ts";
+import { MAX_TASKS, Tasks, walk } from "./core.ts";
 import { DEFAULT_SETTINGS, SettingsDoc, settingsOf } from "./settings.ts";
 import type { Settings } from "./settings.ts";
 
@@ -220,7 +220,8 @@ export function gateStep(web: Web) {
                 const live = await runtime.snapshot(LiveDoc, conversation, context);
                 const answer = live?.run?.yield?.answer;
                 const list = await runtime.snapshot(Tasks, conversation, context);
-                const remaining = (list?.items ?? []).filter((each) => each.status !== "done").length;
+                // A subtask is a task line: a pending step keeps the loop going, also under a done parent.
+                const remaining = walk(list?.items ?? []).filter((each) => each.status !== "done").length;
                 // The gate as it stands after a turn-off, when it was on: what the tabs must hear, sent after the
                 // commit, so a rolled-back commit sends nothing.
                 let changed: GateState | undefined;

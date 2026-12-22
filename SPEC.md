@@ -13,6 +13,7 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 - **R3.** `todo_write` replaces the whole list, and there is no read tool: a write lands only when its revision is the stored one (R8). `settled`. Check: `todos.test.ts`. See ADR 0002.
 - **R4.** A task is one line of at most 2000 characters with status `pending`, `active`, or `done`, and a list holds at most 50. `settled`. Check: `cleanTasks` in `todos.test.ts`.
+- **R55.** A task holds optional `subtasks`, one level deep, validated as a task is; the 50-line cap counts them; a parent marked `done` cascades to its subtasks in every write path, and nothing rolls up. `settled`. Check: `todos.test.ts`. See ADR 0009.
 - **R5.** The tool's annotation does not claim it is read-only, because it writes the list. `settled`. Check: none yet.
 
 ## The section

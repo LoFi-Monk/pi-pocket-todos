@@ -139,6 +139,90 @@ group("cleanTasks", () => {
         assert.throws(() => cleanTasks([{ text: "a", status: "doing" }]), /pending, active, or done/);
         assert.throws(() => cleanTasks([{ text: "a" }]), /pending, active, or done/);
     });
+
+    it("keeps a task's subtasks, one level, cleaned as a task is", () => {
+        assert.deepEqual(
+            cleanTasks([
+                {
+                    text: "parent",
+                    status: "pending",
+                    subtasks: [{ text: "  a\nstep  ", status: "active", extra: true }],
+                },
+            ]),
+            [{ text: "parent", status: "pending", subtasks: [{ text: "a step", status: "active" }] }],
+        );
+    });
+
+    it("refuses a nested or an invalid subtask, with words that name it", () => {
+        // One level: a subtask with its own subtasks is refused, even an empty list.
+        assert.throws(
+            () =>
+                cleanTasks([
+                    { text: "p", status: "pending", subtasks: [{ text: "s", status: "pending", subtasks: [] }] },
+                ]),
+            /A subtask cannot have subtasks/,
+        );
+        assert.throws(() => cleanTasks([{ text: "p", status: "pending", subtasks: "s" }]), /subtasks must be a list/);
+        assert.throws(
+            () => cleanTasks([{ text: "p", status: "pending", subtasks: [{ text: "  ", status: "pending" }] }]),
+            /Every subtask needs text/,
+        );
+        assert.throws(
+            () => cleanTasks([{ text: "p", status: "pending", subtasks: [{ text: "s", status: "doing" }] }]),
+            /A subtask's status is pending, active, or done/,
+        );
+        assert.throws(
+            () =>
+                cleanTasks([
+                    { text: "p", status: "pending", subtasks: [{ text: "x".repeat(2001), status: "pending" }] },
+                ]),
+            /2000 characters at most/,
+        );
+    });
+
+    it("counts subtasks in the 50-line cap", () => {
+        const parent = {
+            text: "parent",
+            status: "pending" as const,
+            subtasks: [{ text: "step", status: "pending" as const }],
+        };
+        const rest = Array.from({ length: 50 }, (_, index) => ({ text: `task ${index}`, status: "pending" as const }));
+
+        // 49 tasks, one with a step: 50 lines, the limit.
+        assert.equal(cleanTasks([parent, ...rest.slice(0, 48)]).length, 49);
+        // One more line, a subtask: 51 lines, refused.
+        assert.throws(() => cleanTasks([parent, ...rest.slice(0, 49)]), /50 tasks at most/);
+        // The same number of plain tasks still fits.
+        assert.equal(cleanTasks(rest).length, 50);
+    });
+
+    it("marks a done task's subtasks done, and never rolls a parent up", () => {
+        assert.deepEqual(
+            cleanTasks([
+                {
+                    text: "done parent",
+                    status: "done",
+                    subtasks: [
+                        { text: "one", status: "pending" },
+                        { text: "two", status: "active" },
+                    ],
+                },
+                // Every step is done, and the parent stays as it was written.
+                { text: "open parent", status: "pending", subtasks: [{ text: "three", status: "done" }] },
+            ]),
+            [
+                {
+                    text: "done parent",
+                    status: "done",
+                    subtasks: [
+                        { text: "one", status: "done" },
+                        { text: "two", status: "done" },
+                    ],
+                },
+                { text: "open parent", status: "pending", subtasks: [{ text: "three", status: "done" }] },
+            ],
+        );
+    });
 });
 
 group("describe", () => {
@@ -168,6 +252,25 @@ group("describe", () => {
         ];
         // No grouping: two stays between one and three, and four stays last, where they were stored.
         assert.equal(describe(items), "4 tasks, 2 done:\n[ ] one\n[x] two\n[>] three\n[x] four");
+    });
+
+    it("indents subtasks under their parent, in stored order, and counts them", () => {
+        const items: Task[] = [
+            {
+                text: "one",
+                status: "active",
+                subtasks: [
+                    { text: "step a", status: "pending" },
+                    { text: "step b", status: "done" },
+                ],
+            },
+            { text: "two", status: "pending" },
+        ];
+
+        // 4 lines, the 2 subtasks among them, each under its parent and in its stored order.
+        assert.equal(describe(items), "4 tasks, 1 done:\n[>] one\n  [ ] step a\n  [x] step b\n[ ] two");
+        // An empty field is no subtasks: the flat output stays exactly as before.
+        assert.equal(describe([{ text: "a", status: "pending", subtasks: [] }]), "1 task, 0 done:\n[ ] a");
     });
 });
 
@@ -210,6 +313,27 @@ group("setList", () => {
 
         // Nothing stored: the sweep's age test sees epoch 0, so the list is old enough to retire.
         assert.equal(doc.touchedAt ?? 0, 0);
+    });
+
+    it("sees the same subtasks as the same list, and a changed one as a change", () => {
+        const doc: { items: Task[]; rev?: number } = {
+            items: [{ text: "parent", status: "pending", subtasks: [{ text: "step", status: "done" }] }],
+            rev: 0,
+        };
+
+        // The same tree: no write and no new revision.
+        assert.equal(
+            setList(doc, 0, [{ text: "parent", status: "pending", subtasks: [{ text: "step", status: "done" }] }])
+                .changed,
+            false,
+        );
+        // A subtask's status is part of the list: this write changes it.
+        const changed = setList(doc, 0, [
+            { text: "parent", status: "pending", subtasks: [{ text: "step", status: "pending" }] },
+        ]);
+
+        assert.equal(changed.changed, true);
+        assert.equal(doc.rev, 1);
     });
 });
 
@@ -337,6 +461,40 @@ group("the todo_write tool", () => {
         assert.match(text, /The list changed since you read it; set the whole list again from this one\./);
         assert.match(text, /from the panel/);
         assert.match(text, /List revision: 1\./);
+    });
+
+    it("stores a done task's subtasks as done", async () => {
+        const { extension, lists, request } = fakeWeb();
+        const result = (await toolOf(extension).execute(
+            {
+                tasks: [
+                    {
+                        text: "parent",
+                        status: "done",
+                        subtasks: [
+                            { text: "one", status: "pending" },
+                            { text: "two", status: "active" },
+                        ],
+                    },
+                ],
+                rev: 0,
+            },
+            { conversationId: id(7), commit: request(7).commit } as never,
+            {} as never,
+        )) as { output: { text: string }[] };
+
+        assert.deepEqual(lists.get(7)!.items, [
+            {
+                text: "parent",
+                status: "done",
+                subtasks: [
+                    { text: "one", status: "done" },
+                    { text: "two", status: "done" },
+                ],
+            },
+        ]);
+        // The answer echoes the stored tree, each subtask indented under its parent.
+        assert.match(result.output[0].text, /\n  \[x\] one\n  \[x\] two/);
     });
 });
 
@@ -598,6 +756,34 @@ group("the routes", () => {
         const items = [{ text: "ship it", status: "done" }];
         await routes.get("POST tasks/:conversation")!(request(7, { body: { items, rev: 0 } }));
         assert.deepEqual(sent, [{ name: "todos", data: { conversation: 7, items, rev: 1 } }]);
+    });
+
+    it("stores a done task's subtasks as done from the panel's write too", async () => {
+        const { routes, request } = fakeWeb();
+        const items = [
+            {
+                text: "parent",
+                status: "done",
+                subtasks: [
+                    { text: "one", status: "pending" },
+                    { text: "two", status: "active" },
+                ],
+            },
+        ];
+
+        await routes.get("POST tasks/:conversation")!(request(7, { body: { items, rev: 0 } }));
+
+        const read = (await routes.get("GET tasks/:conversation")!(request(7))) as { items: Task[] };
+        assert.deepEqual(read.items, [
+            {
+                text: "parent",
+                status: "done",
+                subtasks: [
+                    { text: "one", status: "done" },
+                    { text: "two", status: "done" },
+                ],
+            },
+        ]);
     });
 
     it("answers 409 for a stale revision, and changes nothing", async () => {
