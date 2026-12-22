@@ -17,6 +17,12 @@ const TICK = "M5 12.5l4.5 4.5L19 7";
  */
 const STALE_NOTICE = "Pi changed this list - showing its current state";
 
+/**
+ * What a refused list write tells the app's notice: a short line for a person who is not looking at the panel,
+ * while the panel's own alert stays as the explanation in place.
+ */
+const REFUSED_NOTICE = "Tasks: the list changed while you worked — reloaded";
+
 export default function setup(pocket) {
     const { html, useEffect, useState, Spinner } = pocket;
 
@@ -221,6 +227,10 @@ export default function setup(pocket) {
                     return true;
                 },
                 (failure) => {
+                    // One notice for the refusal, whichever its reason: the app's channel reaches the person
+                    // outside the panel, and the alert below explains it in place.
+                    pocket.notify("warning", REFUSED_NOTICE);
+
                     if (failure.status !== 409) {
                         publish(conversation, before.items, before.rev, failure.message);
 
@@ -872,7 +882,7 @@ export default function setup(pocket) {
         publishGate(conversation, count === undefined ? value : { ...value, count });
 
         if (ended === "done" || ended === "cap") {
-            pocket.notice(
+            pocket.notify(
                 "info",
                 ended === "done"
                     ? "Persist loop finished: all tasks done"
