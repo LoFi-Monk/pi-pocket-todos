@@ -31,10 +31,11 @@ export default function setup(pocket) {
      */
     let shown = { conversation: null, items: [], rev: 0, busy: false, error: null };
     /**
-     * The gate of the session that the tab shows, as the server merges it: its own choices over the settings. A
-     * control sends only the fields the person touched, so it never freezes the others.
+     * The gate of the session that the tab shows, as the server merges it: its own choices over the settings, and
+     * the loop's count for the row. A control sends only the fields the person touched, so it never freezes the
+     * others.
      */
-    let gate = { conversation: null, on: false, cap: 5, uncapped: false, error: null };
+    let gate = { conversation: null, on: false, cap: 5, uncapped: false, count: 0, error: null };
     /** What the panel's drawing listens to. */
     const listeners = new Set();
     const gateListeners = new Set();
@@ -129,11 +130,17 @@ export default function setup(pocket) {
     };
 
     const publishGate = (conversation, value, error = null) => {
+        // A gate write's answer carries no count: the loop it did not touch keeps the one on screen. Arming or
+        // disarming starts a new loop, so its count is 0.
+        const keeps = conversation === gate.conversation && value.on === true && gate.on === true;
+        const count = typeof value.count === "number" ? value.count : keeps ? gate.count : 0;
+
         gate = {
             conversation,
             on: value.on === true,
             cap: typeof value.cap === "number" ? value.cap : 5,
             uncapped: value.uncapped === true,
+            count,
             error,
         };
 
@@ -507,6 +514,14 @@ export default function setup(pocket) {
         };
         const stepAt = stepOf === null ? -1 : stepIndex(state.items);
         const stepTarget = stepAt === -1 ? null : state.items[stepAt];
+        // The loop's count beside the switch while it can still go on: against the cap, or none while uncapped.
+        // At the cap the loop has ended, so no count shows, as after the last task is done.
+        const loopCount =
+            gateState.on && gateState.count > 0 && (gateState.uncapped || gateState.count < gateState.cap)
+                ? gateState.uncapped
+                    ? `${gateState.count}, no cap`
+                    : `${gateState.count} of ${gateState.cap}`
+                : null;
 
         return html`<div class=${`td-panel${busy ? " td-busy" : ""}`}>
             <div class="td-head">
@@ -701,6 +716,7 @@ export default function setup(pocket) {
                                       onChange=${(event) => writeGate({ on: event.currentTarget.checked })}
                                   />
                                   <span>Persist</span>
+                                  ${loopCount === null ? null : html`<span class="td-gate-count">${loopCount}</span>`}
                               </label>
                               <label class="td-gate-row">
                                   <span>cap</span>
@@ -844,6 +860,25 @@ export default function setup(pocket) {
         }
 
         publish(conversation, items, rev);
+    });
+
+    // The gate changed: a write from this tab or another, or the loop's own step. The Persist row reads the
+    // count from it, and a loop that ended says why - the step sends that once, so this raises one notice.
+    pocket.on("todos-gate", ({ conversation, gate: value, count, ended }) => {
+        if (conversation !== pocket.conversationId()) {
+            return;
+        }
+
+        publishGate(conversation, count === undefined ? value : { ...value, count });
+
+        if (ended === "done" || ended === "cap") {
+            pocket.notice(
+                "info",
+                ended === "done"
+                    ? "Persist loop finished: all tasks done"
+                    : `Persist loop stopped at the cap (${value.cap})`,
+            );
+        }
     });
 
     // The sweep runs on the server, in a route: a module-level timer cannot commit documents. The first call is the

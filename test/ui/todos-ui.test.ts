@@ -138,6 +138,8 @@ const PAGE = `<!doctype html>
             ]);
             const writes = [];
             const gateWrites = [];
+            // The notices the module raised: a level and its words.
+            const notices = [];
             // The sweep's timer and cleanup: recorded, so no test waits an hour and the disposal is checked.
             const intervals = [];
             const cleared = [];
@@ -195,7 +197,8 @@ const PAGE = `<!doctype html>
 
                     const stored = gates.get(id);
 
-                    if (body === undefined) return { ...stored };
+                    // The read carries the loop's count beside the gate; a write answers the gate alone.
+                    if (body === undefined) return { ...stored, count: 0 };
 
                     gateWrites.push({ conversation: id, ...body });
                     Object.assign(stored, body);
@@ -333,6 +336,7 @@ const PAGE = `<!doctype html>
                 },
                 api,
                 conversationId: () => conversation,
+                notice: (level, message) => notices.push({ level, message }),
                 onDispose: (run) => {
                     disposers.push(run);
                 },
@@ -344,6 +348,7 @@ const PAGE = `<!doctype html>
             // What the test reads and does from outside the page.
             window.__writes = writes;
             window.__gateWrites = gateWrites;
+            window.__notices = notices;
             window.__intervals = intervals;
             window.__cleared = cleared;
             window.__disposers = disposers;
@@ -833,6 +838,56 @@ it("turns the gate on, sets its cap, warns while uncapped, and stops the loop", 
         (await page.evaluate(() => document.querySelector(".td-gate-row span")!.getBoundingClientRect().height)) < 20,
         "the Persist label stays on one line at a narrow width",
     );
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("shows the loop's count in the Persist row, and says why the loop ended", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-gate");
+
+    // Arming the gate draws no count yet: the loop has not continued.
+    await page.locator(".td-gate input[type=checkbox]").nth(0).check();
+    await page.waitForSelector(".td-stop");
+    assert.equal(await page.locator(".td-gate-count").count(), 0);
+
+    const fire = (data: unknown) => page.evaluate((data) => (window as any).__fire("todos-gate", data), data);
+    const count = async () => (await page.locator(".td-gate-count").textContent())?.trim();
+
+    // Each continuation sends the step's count: after the second one the row reads "2 of 5".
+    await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: false }, count: 1 });
+    assert.equal(await count(), "1 of 5");
+    await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: false }, count: 2 });
+    assert.equal(await count(), "2 of 5");
+
+    // Uncapped: the same count, against no cap.
+    await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: true }, count: 2 });
+    assert.equal(await count(), "2, no cap");
+
+    // The loop stopped at the cap: one info notice names it, with the cap it stopped at, and the row keeps no
+    // count, as it keeps none when every task is done - a loop that cannot go on is not running.
+    await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: false }, count: 5, ended: "cap" });
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices), [
+        { level: "info", message: "Persist loop stopped at the cap (5)" },
+    ]);
+    assert.equal(await page.locator(".td-gate-count").count(), 0);
+
+    // A raised cap lets it go on: the count comes back against the new cap.
+    await fire({ conversation: 7, gate: { on: true, cap: 7, uncapped: false }, count: 5 });
+    assert.equal(await count(), "5 of 7");
+
+    // Every task done: the finished words, one notice for the one event, and no count.
+    await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: false }, count: 0, ended: "done" });
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices.slice(1)), [
+        { level: "info", message: "Persist loop finished: all tasks done" },
+    ]);
+    assert.equal(await page.locator(".td-gate-count").count(), 0);
 
     assert.deepEqual(failures, []);
 
