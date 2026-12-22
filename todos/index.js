@@ -882,7 +882,7 @@ export default function setup(pocket) {
         publishGate(conversation, count === undefined ? value : { ...value, count });
 
         if (ended === "done" || ended === "cap") {
-            pocket.notice(
+            pocket.notify(
                 "info",
                 ended === "done"
                     ? "Persist loop finished: all tasks done"

@@ -336,7 +336,8 @@ const PAGE = `<!doctype html>
                 },
                 api,
                 conversationId: () => conversation,
-                notice: (level, message) => notices.push({ level, message }),
+                // The browser pocket shows a notice with notify(level, message); notice belongs to the server
+                // Host, so the fake has none: a module call to it fails here as it would in the app.
                 notify: (level, message) => notices.push({ level, message }),
                 onDispose: (run) => {
                     disposers.push(run);
