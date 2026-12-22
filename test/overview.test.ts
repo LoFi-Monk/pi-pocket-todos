@@ -111,6 +111,22 @@ group("rowState", () => {
     it("is never clipboard-check for an empty list", () => {
         assert.equal(rowState([]), "clipboard");
     });
+
+    it("reads a subtask as a task: a pending step under a done task is not finished", () => {
+        assert.equal(
+            rowState([{ text: "parent", status: "done", subtasks: [{ text: "step", status: "pending" }] }]),
+            "clipboard",
+        );
+        // The active step is the news, wherever it sits.
+        assert.equal(
+            rowState([{ text: "parent", status: "done", subtasks: [{ text: "step", status: "active" }] }]),
+            "clipboard-clock",
+        );
+        assert.equal(
+            rowState([{ text: "parent", status: "done", subtasks: [{ text: "step", status: "done" }] }]),
+            "clipboard-check",
+        );
+    });
 });
 
 group("overviewBadge", () => {
@@ -229,6 +245,23 @@ group("progressOf", () => {
     it("is 0% for an empty list, never a division by zero", () => {
         assert.deepEqual(progressOf([]), { done: 0, total: 0, percent: 0 });
     });
+
+    it("counts subtasks as task lines", () => {
+        assert.deepEqual(
+            progressOf([
+                {
+                    text: "parent",
+                    status: "done",
+                    subtasks: [
+                        { text: "one", status: "pending" },
+                        { text: "two", status: "done" },
+                    ],
+                },
+                { text: "task", status: "pending" },
+            ]),
+            { done: 2, total: 4, percent: 50 },
+        );
+    });
 });
 
 group("filterRows", () => {
@@ -332,6 +365,20 @@ group("the overview route", () => {
                 rev: 4,
             },
         ]);
+    });
+
+    it("counts a subtask in the row's unfinished count and its state", async () => {
+        const tasks: Task[] = [{ text: "parent", status: "done", subtasks: [{ text: "step", status: "pending" }] }];
+        const { overview } = fakeWeb({
+            sessions: [session(7, 0)],
+            lists: new Map([[7, { items: tasks, rev: 0 }]]),
+        });
+
+        const { rows } = await overview();
+
+        // The parent is done, but its step is not: the row is not finished, and its icon says so.
+        assert.equal(rows[0].unfinished, 1);
+        assert.equal(rows[0].state, "clipboard");
     });
 
     it("reads a missing revision as 0, as the list route does", async () => {

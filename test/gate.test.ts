@@ -455,6 +455,27 @@ group("the step task", () => {
         assert.deepEqual(gateDoc(fake).run, { count: 0, answers: [] });
     });
 
+    it("continues while a subtask is pending, even under a done task", async () => {
+        const fake = fakeWeb({
+            gate: ON,
+            list: [
+                {
+                    text: "parent",
+                    status: "done",
+                    subtasks: [{ text: "step", status: "pending" }],
+                },
+            ],
+        });
+
+        await fake.runStep(await ask(fake));
+
+        // The parent is done, but its step is not: the loop goes on, so a step is never lost under a tick.
+        assert.deepEqual(fake.outcome(), {
+            status: "terminal",
+            outcome: { status: "completed", result: { continue: continueMessage(1, ON) } },
+        });
+    });
+
     it("stops the loop when the list is cleared to empty through the route", async () => {
         const fake = fakeWeb({ gate: ON, list: [{ text: "one", status: "pending" }] });
 

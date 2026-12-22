@@ -6,7 +6,7 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
 
 import type { Web } from "../_pocket.d.ts";
-import { Tasks } from "./core.ts";
+import { Tasks, walk } from "./core.ts";
 import type { Task } from "./core.ts";
 import { gateOf, GateDoc } from "./gate.ts";
 
@@ -39,14 +39,17 @@ export type OverviewRow = {
 
 /**
  * A list's row state. A task that is active wins over a done one beside it, since work in progress is the news;
- * an empty list is plain, never a finished one.
+ * an empty list is plain, never a finished one. A subtask is a task line, so a pending step under a done parent
+ * keeps the row from reading as finished.
  */
 export function rowState(tasks: Task[]): RowState {
-    if (tasks.length > 0 && tasks.every((task) => task.status === "done")) {
+    const all = walk(tasks);
+
+    if (all.length > 0 && all.every((task) => task.status === "done")) {
         return "clipboard-check";
     }
 
-    if (tasks.some((task) => task.status === "active")) {
+    if (all.some((task) => task.status === "active")) {
         return "clipboard-clock";
     }
 
@@ -90,11 +93,12 @@ export function filterRows(rows: OverviewRow[], filter: OverviewFilter): Overvie
 
 /**
  * A list's progress: the done count, the total, and the percent rounded to the nearest whole number, since a bar
- * cannot show a fraction of a percent. An empty list is 0%, never a division by zero.
+ * cannot show a fraction of a percent. Subtasks count as task lines. An empty list is 0%, never a division by zero.
  */
 export function progressOf(tasks: Task[]): OverviewProgress {
-    const total = tasks.length;
-    const done = tasks.filter((task) => task.status === "done").length;
+    const all = walk(tasks);
+    const total = all.length;
+    const done = all.filter((task) => task.status === "done").length;
 
     return { done, total, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
 }
@@ -126,7 +130,7 @@ export function registerOverviewRoute(web: Web) {
                 session: session.id,
                 title: session.title,
                 tasks,
-                unfinished: tasks.filter((task) => task.status !== "done").length,
+                unfinished: walk(tasks).filter((task) => task.status !== "done").length,
                 uncapped: gate.on && gate.uncapped,
                 updatedAt: session.updatedAt,
                 state: rowState(tasks),
