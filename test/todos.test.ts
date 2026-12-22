@@ -539,28 +539,36 @@ group("the todos section", () => {
         assert.equal(on.text, `${GUIDE}\n\n# TASKS\nThe list is empty.\n\n${revision(0)}`);
     });
 
-    it("uses promptText in place of the guide, and keeps the heading, the list, the revision, and the Persist line", async () => {
+    it("uses an unarmed promptText only as a draft, and the armed one above the same assembled tail", async () => {
         const lists = new Map<number, Stored>([[7, { items: [{ text: "one", status: "active" }], rev: 2 }]]);
-        const { text } = await render(
+        const guide = "My own guide for this session.";
+
+        // Words alone no longer apply: the switch decides, and it is off by default.
+        assert.equal(
+            (await render(lists, 7, {}, undefined, { promptText: guide })).text,
+            `${GUIDE}\n\n# TASKS\n1 task, 0 done:\n[>] one\n\n${revision(2)}`,
+        );
+
+        // Armed with words, and with the gate on: only the guide paragraph changes, the tail is the same.
+        const armed = await render(
             lists,
             7,
             {},
             { on: true, cap: 5, uncapped: false },
             {
-                promptText: "My own guide for this session.",
+                promptText: guide,
+                useCustomPrompt: true,
             },
         );
 
+        assert.equal(armed.text, `${guide}\n\n# TASKS\n1 task, 0 done:\n[>] one\n\n${revision(2)}\n\n${PERSIST_ON}`);
+        // An armed empty string is not stored, but the section never leaves a blank line above the heading.
         assert.equal(
-            text,
-            `My own guide for this session.\n\n# TASKS\n1 task, 0 done:\n[>] one\n\n${revision(2)}\n\n${PERSIST_ON}`,
-        );
-        // The empty string is the built-in guide, not an empty line above the heading.
-        assert.equal(
-            (await render(lists, 7, {}, undefined, { promptText: "" })).text,
+            (await render(lists, 7, {}, undefined, { promptText: "", useCustomPrompt: true })).text,
             `${GUIDE}\n\n# TASKS\n1 task, 0 done:\n[>] one\n\n${revision(2)}`,
         );
         assert.deepEqual(DEFAULT_SETTINGS.promptText, "");
+        assert.equal(DEFAULT_SETTINGS.useCustomPrompt, false);
     });
 });
 

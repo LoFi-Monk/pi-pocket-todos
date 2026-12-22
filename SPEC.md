@@ -20,8 +20,9 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 - **R6.** The `todos` section shows the whole list of the session that made the request, read from its document through the section's input, and it still gives the proactive-use rules when the list is empty. `settled`. Check: `the todos section` in `todos.test.ts`. See ADR 0001, ADR 0005.
 - **R7.** The section's text stays the same while the list, the gate's on/off, and the settings are unchanged, for the provider's cache. `settled`. Check: `the todos section` in `todos.test.ts`.
 - **R42.** The displayed list shows the tasks in stored order in `describe()`, so the tool's answer and the section agree, and an empty list says "The list is empty." under the `# TASKS` heading. `settled`. Check: `describe` and `the todos section` in `todos.test.ts`. See ADR 0005.
-- **R52.** The section honours the settings: `prompt: false` gives no section; a non-empty `promptText` replaces the guide paragraph while the `# TASKS` heading, the list, the revision line, and the Persist line stay assembled; the defaults are `prompt` on and `promptText` empty. `settled`. Check: `todos.test.ts`, `settings.test.ts`. See ADR 0008.
-- **R53.** `promptText` is a string of at most 4000 characters; anything else answers 400 with words and stores nothing. `settled`. Check: `settings.test.ts`. See ADR 0008.
+- **R52.** The section honours the settings: `prompt: false` gives no section; an armed (`useCustomPrompt: true`) non-empty `promptText` replaces the guide paragraph while the `# TASKS` heading, the list, the revision line, and the Persist line stay assembled; an unarmed `promptText` is a draft that changes nothing; the defaults are `prompt` on, `promptText` empty, and `useCustomPrompt` off. `settled`. Check: `todos.test.ts`, `settings.test.ts`. See ADR 0008.
+- **R53.** `promptText` is a string of at most 4000 characters, and the armed pair is never wordless: a write that would leave `useCustomPrompt` on with an empty `promptText` answers 400 with words and stores nothing, while a write that only arms over already-stored words succeeds, because the check runs on the merged result. `settled`. Check: `settings.test.ts`. See ADR 0008.
+- **R54.** The settings read carries the built-in guide's words (`builtinPromptText`), so the sheet pre-fills from one source and the browser module keeps no copy of the pinned text. `settled`. Check: `settings.test.ts`, `settings-ui.test.ts`. See ADR 0008.
 
 ## Two writers
 
@@ -77,10 +78,10 @@ Why lives in the ADRs; this page never explains, so it cannot disagree with them
 
 ## Settings
 
-- **R27.** The settings live in this module's own conversation-scoped document, kind `x.todos.settings` (`gate`, `overview`, `cap`, `uncapped`, `cleanDays`, `prompt`, `promptText`), with `fork: "initial"`, and the extension never edits `config.json`. `settled`. Check: `settings.test.ts`.
+- **R27.** The settings live in this module's own conversation-scoped document, kind `x.todos.settings` (`gate`, `overview`, `cap`, `uncapped`, `cleanDays`, `prompt`, `promptText`, `useCustomPrompt`), with `fork: "initial"`, and the extension never edits `config.json`. `settled`. Check: `settings.test.ts`.
 - **R43.** `cleanDays` ("Clean up after N days") is a whole number of days from 0 to 365, 7 by default, and 0 means never; a bad value answers 400 with words and stores nothing. `settled`. Check: `settings.test.ts`, `settings-ui.test.ts`. See ADR 0006.
 - **R28.** The owner reads and writes them with `GET` and `POST task-settings/:conversation`, which are owner-only and check that the session is one this person can see. `settled`. Check: `settings.test.ts`.
-- **R29.** `gate`, `overview`, `uncapped`, and `prompt` are booleans and `cap` is a whole number from 1 to 50; a bad value answers 400 with words and stores nothing. `settled`. Check: `settings.test.ts`.
+- **R29.** `gate`, `overview`, `uncapped`, `prompt`, and `useCustomPrompt` are booleans and `cap` is a whole number from 1 to 50; a bad value answers 400 with words and stores nothing. `settled`. Check: `settings.test.ts`.
 - **R30.** A save sends the `todos-settings` event with the session and the new settings, so every open tab redraws. `settled`. Check: `settings-ui.test.ts`.
 - **R31.** With the gate feature off, the panel hides the gate controls, the section gives no gate line, and the hook neither arms nor continues; a step that runs anyway clears the gate. `settled`. Check: `gate.test.ts`, `todos.test.ts`, `settings-ui.test.ts`.
 - **R32.** With the overview feature off, the overview's rail button and page are removed. `settled`. Check: `settings-ui.test.ts`.

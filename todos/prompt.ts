@@ -10,22 +10,8 @@ import { describe, Tasks } from "./core.ts";
 import type { Task } from "./core.ts";
 import { GateDoc, gateOf, startGate } from "./gate.ts";
 import type { GateState } from "./gate.ts";
-import { SettingsDoc, settingsOf } from "./settings.ts";
+import { GUIDE, SettingsDoc, settingsOf } from "./settings.ts";
 import type { Settings } from "./settings.ts";
-
-/**
- * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
- * One rule per bullet: a weaker model follows short lines better than the paragraph this replaces (ADR 0005).
- */
-const GUIDE = `Current session task list: create and update it. The person sees it as your working plan. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
-
-- Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. **When in doubt, use it.**
-- Skip for single steps or lists requested in your answer.
-- The person's latest message decides what to do now.
-- Write the full list before step 1; call \`todo_write\` only when the list or plan changes.
-- Work in order by default; keep one task active at a time; mark the task you are on active, and mark it done as soon as it is finished.
-- If blocked, move to the next unblocked task or update the list.
-- Before you call work done, run the check that covers it, and only then mark the task \`done\`.`;
 
 /**
  * What Pi reads while the gate is on: that its next answer may not be its last, and that the list ends the loop.
@@ -35,11 +21,11 @@ const PERSIST_ON =
     "**Persist is on:** You will automatically continue until all tasks are done, so keep working and mark each task done as it finishes. Only pause if blocked; the user can stop anytime with Stop loop.";
 
 /**
- * The guide the section gives: the owner's own text when he wrote one, else the built-in rule. The empty string
- * means the built-in one, so a cleared field cannot leave a blank line above the heading.
+ * The guide the section gives: the owner's own words when the switch is armed, else the built-in rule. An unarmed
+ * wording is only a draft, and the empty string never leaves a blank line above the heading.
  */
 function guideOf(settings: Settings): string {
-    return settings.promptText === "" ? GUIDE : settings.promptText;
+    return settings.useCustomPrompt && settings.promptText !== "" ? settings.promptText : GUIDE;
 }
 
 /**
