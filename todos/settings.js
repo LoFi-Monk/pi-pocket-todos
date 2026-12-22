@@ -10,7 +10,17 @@ export const GEAR =
     "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z";
 
 /** The server's defaults, for the first drawing before the route answers, and after it fails. */
-const DEFAULTS = { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, prompt: true, promptText: "" };
+const DEFAULTS = {
+    gate: true,
+    overview: true,
+    cap: 5,
+    uncapped: false,
+    cleanDays: 7,
+    prompt: true,
+    promptText: "",
+    useCustomPrompt: false,
+    builtinPromptText: "",
+};
 
 /** The server's cap on the owner's own guide (MAX_PROMPT_TEXT in todos/settings.ts), so the sheet warns first. */
 const MAX_PROMPT_TEXT = 4000;
@@ -42,7 +52,9 @@ export default function setupSettings(pocket) {
     const queue = { pending: Promise.resolve(), conversation: null, latest: null };
 
     const publish = (conversation, settings, error = null) => {
-        value = { conversation, ...DEFAULTS, ...settings, error };
+        // The built-in words come with the read; an event carries only the settings, so it keeps the last ones.
+        const builtinPromptText = settings?.builtinPromptText || value.builtinPromptText;
+        value = { conversation, ...DEFAULTS, ...settings, builtinPromptText, error };
 
         // Every drawing of a session updates the base of its next save: a load, an event, or a save's answer.
         queue.conversation = conversation;
@@ -117,6 +129,7 @@ export default function setupSettings(pocket) {
                         cleanDays: base.cleanDays,
                         prompt: base.prompt,
                         promptText: base.promptText,
+                        useCustomPrompt: base.useCustomPrompt,
                         ...patch,
                     };
 
@@ -132,7 +145,8 @@ export default function setupSettings(pocket) {
                         publish(conversation, answer);
                         done?.();
                     } catch (failure) {
-                        setState({ ...base, error: failure.message });
+                        // The built-in words are not the route's to lose: the field keeps its ghost after a refusal.
+                        setState({ ...base, builtinPromptText: state.builtinPromptText, error: failure.message });
                     }
                 });
         };
@@ -164,6 +178,35 @@ export default function setupSettings(pocket) {
                 <span class="td-setting-switch-track"><span class="td-setting-switch-knob"></span></span>
             </button>`;
 
+        // The wording field shows the draft, else the stored words, else the built-in ones it opens with.
+        const shownPrompt = promptDraft ?? (state.promptText === "" ? state.builtinPromptText : state.promptText);
+        // A draft is dimmed: the whole group while the section is off, and the field alone while it is unarmed.
+        const groupDimmed = !state.prompt;
+        const fieldDimmed = !groupDimmed && !state.useCustomPrompt;
+        const promptTooLong = promptDraft !== null && promptDraft.length > MAX_PROMPT_TEXT;
+        // The server refuses an armed pair with no words, so the sheet says it before the save.
+        const promptArmedEmpty = state.useCustomPrompt && shownPrompt === "";
+
+        /**
+         * The arm switch: arming applies the field's words - the draft, the stored wording, or the built-in ones
+         * the field opens with - and disarming keeps the stored wording as the draft for the next arm.
+         */
+        const armPrompt = () => {
+            if (state.useCustomPrompt) {
+                // Disarming keeps the stored wording as the draft. The blur before this tap already saved a valid
+                // edit, or refused it; a cleared field's empty draft is dropped, so it cannot overwrite that
+                // stored wording on the next blur.
+                save({ useCustomPrompt: false }, () => setPromptDraft((draft) => (draft === "" ? null : draft)));
+
+                return;
+            }
+
+            save({
+                useCustomPrompt: true,
+                promptText: promptDraft ?? (state.promptText === "" ? state.builtinPromptText : state.promptText),
+            });
+        };
+
         return html`<div class="td-settings">
             <label class="td-setting">
                 <span>
@@ -188,17 +231,28 @@ export default function setupSettings(pocket) {
                     save({ prompt: !state.prompt }),
                 )}
             </label>
-            <label class="td-setting td-setting-stack">
-                <span>
-                    Custom prompt wording
-                    <span class="muted small">Replaces the built-in guide; the list and its revision line stay.</span>
-                </span>
+            <div class=${`td-setting td-setting-stack td-setting-prompt-group${groupDimmed ? " td-setting-dim" : ""}`}>
+                <div class="td-setting-head">
+                    <span>
+                        Custom prompt wording
+                        <span class="muted small"
+                            >${
+                                groupDimmed
+                                    ? "The task list prompt is off: Pi gets no section. The wording is kept."
+                                    : state.useCustomPrompt
+                                      ? "It replaces the built-in guide; the list and its revision line stay."
+                                      : "The built-in guide applies; this wording is a draft until you arm it."
+                            }</span
+                        >
+                    </span>
+                    ${Switch("td-setting-prompt-arm", state.useCustomPrompt, "Use this wording", armPrompt)}
+                </div>
                 <textarea
-                    class="td-setting-prompt-text"
+                    class=${`td-setting-prompt-text${fieldDimmed ? " td-setting-dim" : ""}`}
                     rows="4"
-                    placeholder="Leave empty to use the built-in wording"
+                    placeholder=${state.builtinPromptText}
                     aria-label="Custom prompt wording"
-                    value=${promptDraft ?? state.promptText}
+                    value=${shownPrompt}
                     onInput=${(event) => setPromptDraft(event.currentTarget.value)}
                     onBlur=${() => {
                         if (promptDraft === null || promptDraft === state.promptText) {
@@ -207,18 +261,23 @@ export default function setupSettings(pocket) {
                             return;
                         }
 
-                        // The route checks the length: an over-long text is refused and stays here with its words.
+                        // The route checks the length and the armed pair: a refused text stays here with its words.
                         save({ promptText: promptDraft }, () => setPromptDraft(null));
                     }}
                 ></textarea>
                 ${
-                    promptDraft !== null && promptDraft.length > MAX_PROMPT_TEXT
+                    promptArmedEmpty
+                        ? html`<p class="td-warn td-setting-warning" role="alert">Write the wording first.</p>`
+                        : null
+                }
+                ${
+                    promptTooLong
                         ? html`<p class="td-warn td-setting-warning" role="alert">
                               At most ${MAX_PROMPT_TEXT} characters: an over-long wording is not saved.
                           </p>`
                         : null
                 }
-            </label>
+            </div>
             <label class="td-setting">
                 <span>
                     Default cap

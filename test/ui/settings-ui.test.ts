@@ -9,12 +9,15 @@ import { after, before, it } from "node:test";
 
 import { chromium, type Browser, type Page } from "playwright";
 
+// The built-in guide the settings read hands the sheet: the real text, so the pre-fill is the shipped one.
+import { GUIDE } from "../../todos/settings.ts";
+
 // The install that holds preact and htm, found the same way the other tests find the app's packages.
 import { pocketRoot } from "../../scripts/pocket-resolve.mjs";
 
 // The page: an import map for the 2 packages the app gives a module, and a fake `pocket` with the parts that
-// todos/index.js, todos/settings.js, and todos/overview.js use. It has no backtick and no dollar-brace, so this
-// template string holds it as it is.
+// todos/index.js, todos/settings.js, and todos/overview.js use. Its one interpolation is the built-in guide, as a
+// JSON string literal, so the page source holds no template of its own.
 const PAGE = `<!doctype html>
 <html>
     <head>
@@ -103,6 +106,7 @@ const PAGE = `<!doctype html>
 
             const html = htm.bind(h);
 
+            const BUILTIN = ${JSON.stringify(GUIDE)};
             let conversation = 7;
             const lists = new Map([[conversation, { items: [{ text: "one", status: "pending" }], rev: 0 }]]);
             const gates = new Map();
@@ -117,6 +121,7 @@ const PAGE = `<!doctype html>
                         cleanDays: 7,
                         prompt: true,
                         promptText: "",
+                        useCustomPrompt: false,
                     },
                 ],
                 // A second session with its own values, for the save-after-a-switch case.
@@ -130,6 +135,7 @@ const PAGE = `<!doctype html>
                         cleanDays: 7,
                         prompt: true,
                         promptText: "Eight's wording",
+                        useCustomPrompt: false,
                     },
                 ],
             ]);
@@ -162,6 +168,7 @@ const PAGE = `<!doctype html>
                         cleanDays: 7,
                         prompt: true,
                         promptText: "",
+                        useCustomPrompt: false,
                     };
 
                     if (body === undefined) {
@@ -169,13 +176,18 @@ const PAGE = `<!doctype html>
                             await new Promise((resolve) => heldWaiters.push({ id, resolve }));
                         }
 
-                        return { ...stored };
+                        // The read carries the built-in guide's words, as the server's route does.
+                        return { ...stored, builtinPromptText: BUILTIN };
                     }
 
-                    // The server's own rule (todos/settings.ts): a wording over 4000 characters is refused and
-                    // nothing is stored, so the sheet's warning and its kept draft are the real ones.
+                    // The server's own rules (todos/settings.ts): an over-long wording, and an armed pair with
+                    // no words, are refused and nothing is stored, so the sheet's warning and kept draft are real.
                     if (typeof body.promptText === "string" && body.promptText.length > 4000) {
                         throw fail("promptText must be a string of at most 4000 characters.", 400);
+                    }
+
+                    if (body.useCustomPrompt === true && body.promptText === "") {
+                        throw fail("promptText must be non-empty while useCustomPrompt is on.", 400);
                     }
 
                     settingsWrites.push({ conversation: id, ...body });
@@ -390,6 +402,7 @@ it("opens the sheet from each gear, saves a toggle, and follows a published even
         cleanDays: 7,
         prompt: true,
         promptText: "",
+        useCustomPrompt: false,
     });
     await page.waitForFunction(() => document.querySelectorAll(".td-gate").length === 0);
 
@@ -440,6 +453,7 @@ it("saves a new Default cap from the sheet and shows it again after blur", async
         cleanDays: 7,
         prompt: true,
         promptText: "",
+        useCustomPrompt: false,
     });
 
     // The field can be cleared while typing: it stays empty until blur, then shows the stored cap again.
@@ -483,6 +497,7 @@ it("shows the cleanup days, saves a new one, and takes 0 as never", async () => 
         cleanDays: 30,
         prompt: true,
         promptText: "",
+        useCustomPrompt: false,
     });
 
     // 0 is a real choice, never, not an empty field.
@@ -494,7 +509,7 @@ it("shows the cleanup days, saves a new one, and takes 0 as never", async () => 
     await page.close();
 });
 
-it("flips the prompt switch, saves the custom wording, and refuses an over-long one", async () => {
+it("opens the wording field with the built-in words, and applies an edit only when armed", async () => {
     const page: Page = await browser!.newPage();
     const failures: string[] = [];
     page.on("pageerror", (error) => failures.push(error.message));
@@ -503,56 +518,171 @@ it("flips the prompt switch, saves the custom wording, and refuses an over-long 
     await page.waitForSelector(".td-task");
     await page.click("#panel .td-gear");
 
-    // The default: the switch is on, and the wording field is empty with the words that say what empty means.
-    assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "true");
-    assert.equal(await page.inputValue(".td-setting-prompt-text"), "");
-    assert.equal(
-        await page.getAttribute(".td-setting-prompt-text", "placeholder"),
-        "Leave empty to use the built-in wording",
-    );
+    // The field opens pre-filled with the words in effect, the built-in ones, and the arm switch is off.
+    assert.equal(await page.inputValue(".td-setting-prompt-text"), GUIDE);
+    assert.equal(await page.getAttribute(".td-setting-prompt-arm", "aria-checked"), "false");
+    assert.match((await page.textContent(".td-setting-prompt-group")) ?? "", /built-in guide applies/);
+    // Unarmed, the field is a dimmed draft, but it stays editable.
+    const fieldOpacity = () =>
+        page.evaluate(() =>
+            Number(getComputedStyle(document.querySelector(".td-setting-prompt-text") as Element).opacity),
+        );
+    assert.ok((await fieldOpacity()) < 1);
+    assert.equal(await page.isEditable(".td-setting-prompt-text"), true);
 
-    // Off: the row says so, and the route stores prompt: false.
+    // The prompt switch itself still turns the whole section off and on.
     await page.click(".td-setting-prompt");
     await page.waitForFunction(() => (window as any).__settings()?.prompt === false);
     assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "false");
-
-    // On again: the row says so, and the route stores prompt: true.
     await page.click(".td-setting-prompt");
     await page.waitForFunction(() => (window as any).__settings()?.prompt === true);
-    assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "true");
 
-    // A wording typed and left saves, and closing and opening the sheet again shows what was stored.
+    // An edit alone is a draft: it saves, and the built-in guide still applies.
     await page.fill(".td-setting-prompt-text", "Keep it short.");
     await page.locator(".td-setting-prompt-text").blur();
     await page.waitForFunction(() => (window as any).__settings()?.promptText === "Keep it short.");
-    await page.click("#panel .td-gear");
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.useCustomPrompt), false);
+
+    // Arming makes the field's words live, and the row says so.
+    await page.click(".td-setting-prompt-arm");
+    await page.waitForFunction(() => (window as any).__settings()?.useCustomPrompt === true);
+    assert.equal(await page.getAttribute(".td-setting-prompt-arm", "aria-checked"), "true");
+    assert.match((await page.textContent(".td-setting-prompt-group")) ?? "", /replaces the built-in guide/);
+    assert.equal(await fieldOpacity(), 1);
+
+    // Disarming falls back to the built-in guide and keeps the wording as the draft.
+    await page.click(".td-setting-prompt-arm");
+    await page.waitForFunction(() => (window as any).__settings()?.useCustomPrompt === false);
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "Keep it short.");
     assert.equal(await page.inputValue(".td-setting-prompt-text"), "Keep it short.");
-
-    // Empty saves "", which the section reads as the built-in wording, and it reopens empty with its placeholder.
-    await page.fill(".td-setting-prompt-text", "");
-    await page.locator(".td-setting-prompt-text").blur();
-    await page.waitForFunction(() => (window as any).__settings()?.promptText === "");
-    await page.click("#panel .td-gear");
-    assert.equal(await page.inputValue(".td-setting-prompt-text"), "");
-
-    // A wording typed and the switch tapped before it saves: the queued saves keep both changes.
-    await page.fill(".td-setting-prompt-text", "Later wording.");
-    await page.click(".td-setting-prompt");
-    await page.waitForFunction(() => {
-        const settings = (window as any).__settings();
-
-        return settings?.promptText === "Later wording." && settings?.prompt === false;
-    });
-    assert.equal(await page.getAttribute(".td-setting-prompt", "aria-checked"), "false");
+    assert.match((await page.textContent(".td-setting-prompt-group")) ?? "", /built-in guide applies/);
 
     // Over 4000 characters: the warning shows while typing, the route refuses the write, and nothing is stored.
     await page.fill(".td-setting-prompt-text", "x".repeat(4001));
     assert.match((await page.textContent(".td-setting-warning")) ?? "", /At most 4000 characters/);
     await page.locator(".td-setting-prompt-text").blur();
     await page.waitForSelector(".td-setting-error");
-    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "Later wording.");
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "Keep it short.");
     // The refused text stays in the field, so it is not lost.
     assert.equal((await page.inputValue(".td-setting-prompt-text")).length, 4001);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("shows the built-in words as ghost text, and refuses an armed save with no words", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    // Arming the empty wording applies what the field shows, the built-in words.
+    await page.click(".td-setting-prompt-arm");
+    await page.waitForFunction(() => (window as any).__settings()?.useCustomPrompt === true);
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), GUIDE);
+
+    // Clearing the field leaves a ghost, not a value, and the armed row warns.
+    await page.fill(".td-setting-prompt-text", "");
+    assert.equal(await page.inputValue(".td-setting-prompt-text"), "");
+    assert.equal(await page.getAttribute(".td-setting-prompt-text", "placeholder"), GUIDE);
+    assert.match((await page.textContent(".td-setting-warning")) ?? "", /Write the wording first/);
+
+    // Typing replaces the ghost.
+    await page.fill(".td-setting-prompt-text", "Typed.");
+    assert.equal(await page.inputValue(".td-setting-prompt-text"), "Typed.");
+    assert.equal(await page.locator(".td-setting-warning").count(), 0);
+
+    // Cleared again and saved while armed: the route refuses it, nothing is stored, and the error says why.
+    await page.fill(".td-setting-prompt-text", "");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForSelector(".td-setting-error");
+    assert.match((await page.textContent(".td-setting-error")) ?? "", /must be non-empty/);
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), GUIDE);
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.useCustomPrompt), true);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("keeps the stored wording as the draft when a cleared armed field is disarmed", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    // Some stored wording, armed.
+    await page.fill(".td-setting-prompt-text", "Mine.");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForFunction(() => (window as any).__settings()?.promptText === "Mine.");
+    await page.click(".td-setting-prompt-arm");
+    await page.waitForFunction(() => (window as any).__settings()?.useCustomPrompt === true);
+
+    // Clearing the field while armed shows the warning, and the blur's save is refused.
+    await page.fill(".td-setting-prompt-text", "");
+    assert.match((await page.textContent(".td-setting-warning")) ?? "", /Write the wording first/);
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForSelector(".td-setting-error");
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "Mine.");
+
+    // Disarming keeps "Mine." as the draft, and the field shows it again, not the refused empty draft.
+    await page.click(".td-setting-prompt-arm");
+    await page.waitForFunction(() => (window as any).__settings()?.useCustomPrompt === false);
+    await page.waitForFunction(
+        () => (document.querySelector(".td-setting-prompt-text") as HTMLTextAreaElement | null)?.value === "Mine.",
+    );
+
+    // A later focus and blur of the untouched field writes nothing, so the kept draft stays.
+    const writes = await page.evaluate(() => (window as any).__settingsWrites.length);
+    await page.focus(".td-setting-prompt-text");
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => (window as any).__settingsWrites.length), writes);
+    assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), "Mine.");
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("dims the wording group and says the section is off while the prompt is off, armed or not", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    const groupOpacity = () =>
+        page.evaluate(() =>
+            Number(getComputedStyle(document.querySelector(".td-setting-prompt-group") as Element).opacity),
+        );
+    assert.equal(await groupOpacity(), 1);
+
+    // The section is off: the hint says so and the group is dimmed.
+    await page.click(".td-setting-prompt");
+    await page.waitForFunction(() => (window as any).__settings()?.prompt === false);
+    assert.match((await page.textContent(".td-setting-prompt-group")) ?? "", /is off/);
+    assert.ok((await groupOpacity()) < 1);
+
+    // Armed while the section is off: the switch works, and the group stays dimmed.
+    await page.click(".td-setting-prompt-arm");
+    await page.waitForFunction(() => (window as any).__settings()?.useCustomPrompt === true);
+    assert.equal(await page.getAttribute(".td-setting-prompt-arm", "aria-checked"), "true");
+    assert.ok((await groupOpacity()) < 1);
+
+    // The section on again: armed, so the group is no longer dimmed.
+    await page.click(".td-setting-prompt");
+    await page.waitForFunction(() => (window as any).__settings()?.prompt === true);
+    assert.equal(await groupOpacity(), 1);
 
     assert.deepEqual(failures, []);
 

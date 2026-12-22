@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe as group, it } from "node:test";
 
 import createTodos from "../todos.ts";
-import { DEFAULT_SETTINGS, SettingsDoc, cleanSettings, settingsOf } from "../todos/settings.ts";
+import { DEFAULT_SETTINGS, SettingsDoc, cleanSettings, settingsOf, GUIDE } from "../todos/settings.ts";
 import type { Settings } from "../todos/settings.ts";
 import { GateDoc } from "../todos/gate.ts";
 
@@ -79,6 +79,7 @@ group("the settings document", () => {
             cleanDays: 7,
             prompt: true,
             promptText: "",
+            useCustomPrompt: false,
         });
         assert.deepEqual(settingsOf(undefined), DEFAULT_SETTINGS);
     });
@@ -99,6 +100,13 @@ group("the settings document", () => {
             prompt: false,
             promptText: "mine",
         });
+        // An armed switch from an older document reads off: arming is a deliberate act, not an inheritance.
+        assert.deepEqual(settingsOf({ useCustomPrompt: "yes" } as never), DEFAULT_SETTINGS);
+        assert.deepEqual(settingsOf({ useCustomPrompt: true, promptText: "mine" }), {
+            ...DEFAULT_SETTINGS,
+            useCustomPrompt: true,
+            promptText: "mine",
+        });
     });
 
     it("takes the whole setting, checked", () => {
@@ -110,6 +118,7 @@ group("the settings document", () => {
             cleanDays: 0,
             prompt: false,
             promptText: "my own guide",
+            useCustomPrompt: true,
         };
 
         assert.deepEqual(cleanSettings(value), value);
@@ -122,6 +131,7 @@ group("the settings document", () => {
                 cleanDays: 365,
                 prompt: true,
                 promptText: "x".repeat(4000),
+                useCustomPrompt: false,
             }),
             {
                 gate: true,
@@ -131,6 +141,7 @@ group("the settings document", () => {
                 cleanDays: 365,
                 prompt: true,
                 promptText: "x".repeat(4000),
+                useCustomPrompt: false,
             },
         );
     });
@@ -156,6 +167,27 @@ group("the settings document", () => {
             { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, prompt: "no" },
             { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, promptText: 5 },
             { gate: true, overview: true, cap: 5, uncapped: false, cleanDays: 7, promptText: "x".repeat(4001) },
+            {
+                gate: true,
+                overview: true,
+                cap: 5,
+                uncapped: false,
+                cleanDays: 7,
+                prompt: true,
+                promptText: "",
+                useCustomPrompt: "yes",
+            },
+            // The pair is never armed with no words.
+            {
+                gate: true,
+                overview: true,
+                cap: 5,
+                uncapped: false,
+                cleanDays: 7,
+                prompt: true,
+                promptText: "",
+                useCustomPrompt: true,
+            },
         ]) {
             assert.throws(() => cleanSettings(bad), /must be/, JSON.stringify(bad));
         }
@@ -178,10 +210,13 @@ group("the settings routes", () => {
         }
     });
 
-    it("reads the defaults for a session with no settings", async () => {
+    it("reads the defaults for a session with no settings, with the built-in words", async () => {
         const { routes, request } = fakeWeb();
 
-        assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(7)), DEFAULT_SETTINGS);
+        assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(7)), {
+            ...DEFAULT_SETTINGS,
+            builtinPromptText: GUIDE,
+        });
     });
 
     it("writes the settings, reads them back, and tells the open tabs", async () => {
@@ -194,13 +229,50 @@ group("the settings routes", () => {
             cleanDays: 30,
             prompt: false,
             promptText: "my own guide",
+            useCustomPrompt: true,
         };
 
         assert.deepEqual(await routes.get("POST task-settings/:conversation")!(request(7, { body: next })), next);
-        assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(7)), next);
+        // The read gives the stored settings and the built-in words the sheet pre-fills from.
+        assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(7)), {
+            ...next,
+            builtinPromptText: GUIDE,
+        });
         // Each session has its own settings.
-        assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(8)), DEFAULT_SETTINGS);
+        assert.deepEqual(await routes.get("GET task-settings/:conversation")!(request(8)), {
+            ...DEFAULT_SETTINGS,
+            builtinPromptText: GUIDE,
+        });
         assert.deepEqual(sent, [{ name: "todos-settings", data: { conversation: 7, settings: next } }]);
+    });
+
+    it("refuses to arm with no words, and stores nothing", async () => {
+        const { routes, request, docs, key } = fakeWeb();
+
+        await assert.rejects(
+            routes.get("POST task-settings/:conversation")!(
+                request(7, { body: { ...DEFAULT_SETTINGS, useCustomPrompt: true } }),
+            ),
+            (failure: { status?: number; message: string }) => {
+                assert.equal(failure.status, 400);
+                assert.match(failure.message, /promptText must be non-empty while useCustomPrompt is on/);
+
+                return true;
+            },
+        );
+        assert.equal(docs.get(key(SettingsDoc.definition.kind)), undefined);
+    });
+
+    it("arms over an already-stored wording with a partial write", async () => {
+        const stored = { ...DEFAULT_SETTINGS, promptText: "kept words" };
+        const { routes, request, docs, key } = fakeWeb({ settings: stored });
+
+        // The body carries only the switch: the merged result holds the stored words, so it is accepted.
+        assert.deepEqual(
+            await routes.get("POST task-settings/:conversation")!(request(7, { body: { useCustomPrompt: true } })),
+            { ...stored, useCustomPrompt: true },
+        );
+        assert.deepEqual(docs.get(key(SettingsDoc.definition.kind)), { ...stored, useCustomPrompt: true });
     });
 
     it("refuses a session this person cannot see, as the list routes do", async () => {
@@ -264,7 +336,7 @@ group("the settings routes", () => {
     });
 
     it("keeps a stored field that the body leaves out, so an older sheet cannot reset it", async () => {
-        const stored = { ...DEFAULT_SETTINGS, prompt: false, promptText: "my own guide" };
+        const stored = { ...DEFAULT_SETTINGS, prompt: false, promptText: "my own guide", useCustomPrompt: true };
         const { routes, request } = fakeWeb({ settings: stored });
         // The sheet sends only the 5 fields it knows.
         const body = { gate: true, overview: true, cap: 9, uncapped: false, cleanDays: 7 };

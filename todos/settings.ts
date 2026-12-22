@@ -10,7 +10,10 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { Web, WebRequest } from "../_pocket.d.ts";
 import { MAX_TASKS } from "./core.ts";
 
-/** What a person can set for one session: the 3 features, the start of its next gate run, and the cleanup age. */
+/**
+ * What a person can set for one session: the 3 features, the start of its next gate run, the cleanup age, and the
+ * task list prompt with its own wording.
+ */
 export type Settings = {
     gate: boolean;
     overview: boolean;
@@ -19,7 +22,23 @@ export type Settings = {
     cleanDays: number;
     prompt: boolean;
     promptText: string;
+    useCustomPrompt: boolean;
 };
+
+/**
+ * The rule the section gives in every request. It is a constant, so the text moves only when the list moves.
+ * One rule per bullet: a weaker model follows short lines better than the paragraph this replaces (ADR 0005).
+ * It lives here, with the settings, because the settings read hands it to the sheet and the section gives it.
+ */
+export const GUIDE = `Current session task list: create and update it. The person sees it as your working plan. Refreshes before every request. When earlier messages disagree, this list and its revision supersede every earlier task list, answer, and \`todo_write\` result.
+
+- Use proactively for work with 3+ distinct steps, multiple tasks, or when asked for a plan or todo list. **When in doubt, use it.**
+- Skip for single steps or lists requested in your answer.
+- The person's latest message decides what to do now.
+- Write the full list before step 1; call \`todo_write\` only when the list or plan changes.
+- Work in order by default; keep one task active at a time; mark the task you are on active, and mark it done as soon as it is finished.
+- If blocked, move to the next unblocked task or update the list.
+- Before you call work done, run the check that covers it, and only then mark the task \`done\`.`;
 
 /**
  * The cap a new gate run takes when the person sets no other: 5, as the gate started before the settings existed.
@@ -36,7 +55,10 @@ export const MAX_CLEAN_DAYS = 365;
 /** The most characters the owner's own guide can hold: the built-in one is far shorter. */
 export const MAX_PROMPT_TEXT = 4000;
 
-/** Every feature on, the built-in guide, cap 5, capped, cleanup after 7 days: what a session has before anyone changes anything. */
+/**
+ * Every feature on, the built-in guide, cap 5, capped, cleanup after 7 days: what a session has before anyone
+ * changes anything.
+ */
 export const DEFAULT_SETTINGS: Settings = {
     gate: true,
     overview: true,
@@ -45,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
     cleanDays: DEFAULT_CLEAN_DAYS,
     prompt: true,
     promptText: "",
+    useCustomPrompt: false,
 };
 
 /**
@@ -76,14 +99,17 @@ export function settingsOf(stored: Partial<Settings> | undefined): Settings {
         cleanDays: typeof stored?.cleanDays === "number" ? stored.cleanDays : DEFAULT_SETTINGS.cleanDays,
         prompt: typeof stored?.prompt === "boolean" ? stored.prompt : DEFAULT_SETTINGS.prompt,
         promptText: typeof stored?.promptText === "string" ? stored.promptText : DEFAULT_SETTINGS.promptText,
+        useCustomPrompt:
+            typeof stored?.useCustomPrompt === "boolean" ? stored.useCustomPrompt : DEFAULT_SETTINGS.useCustomPrompt,
     };
 }
 
 /**
- * The settings from what the sheet sends: all 7 fields, checked. The cap has the gate's own bound, because it is
+ * The settings from what the sheet sends: all 8 fields, checked. The cap has the gate's own bound, because it is
  * the cap that the next gate run starts with: a whole number from 1 to the list's limit. The cleanup age is a whole
- * number of days from 0 (never) to a year. The prompt text is the owner's own guide, at most 4000 characters, and
- * the empty string means the built-in one.
+ * number of days from 0 (never) to a year. The prompt text is the owner's own guide, at most 4000 characters; the
+ * armed switch decides whether it applies, and the pair is refused when it would apply no words. The check runs on
+ * the merged result, so a write that only arms is fine over an already-stored wording.
  */
 export function cleanSettings(value: unknown): Settings {
     const settings = value as {
@@ -94,6 +120,7 @@ export function cleanSettings(value: unknown): Settings {
         cleanDays?: unknown;
         prompt?: unknown;
         promptText?: unknown;
+        useCustomPrompt?: unknown;
     } | null;
 
     if (typeof settings?.gate !== "boolean") {
@@ -131,6 +158,16 @@ export function cleanSettings(value: unknown): Settings {
         throw new Error(`promptText must be a string of at most ${MAX_PROMPT_TEXT} characters.`);
     }
 
+    if (typeof settings.useCustomPrompt !== "boolean") {
+        throw new Error("useCustomPrompt must be true or false.");
+    }
+
+    // The pair is never armed with no words: the section would drop its guide paragraph. The stored wording
+    // fills the merge first, so arming alone succeeds when words are already there.
+    if (settings.useCustomPrompt && promptText === "") {
+        throw new Error("promptText must be non-empty while useCustomPrompt is on.");
+    }
+
     return {
         gate: settings.gate,
         overview: settings.overview,
@@ -139,6 +176,7 @@ export function cleanSettings(value: unknown): Settings {
         cleanDays,
         prompt: settings.prompt,
         promptText,
+        useCustomPrompt: settings.useCustomPrompt,
     };
 }
 
@@ -159,10 +197,15 @@ export function registerSettingsRoutes(web: Web) {
         return id as unknown as ConversationId;
     };
 
+    // The read carries the built-in guide's words, so the sheet pre-fills from one source and never keeps a
+    // second copy of the pinned text.
     web.route(
         "GET",
         "task-settings/:conversation",
-        async (request) => settingsOf(await request.snapshot(SettingsDoc, sessionOf(request), request.context)),
+        async (request) => ({
+            ...settingsOf(await request.snapshot(SettingsDoc, sessionOf(request), request.context)),
+            builtinPromptText: GUIDE,
+        }),
         { access: "owner" },
     );
 

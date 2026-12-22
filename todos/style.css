@@ -894,6 +894,27 @@
     gap: 8px;
 }
 
+/* The wording row's head: the name and hint on the left, the arm switch on the right. */
+.td-setting-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 44px;
+}
+
+.td-setting-head > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+/* A draft is dimmed but still editable: the field while the custom wording is unarmed, the group while the
+   section is off. */
+.td-setting-dim {
+    opacity: 0.55;
+}
+
 /* The design system's switch: a 48 x 24 px track around a 12 px knob, inside a 44 px target. The state is on
    aria-checked, so the look follows it and a screen reader reads it. */
 .td-setting-switch {
