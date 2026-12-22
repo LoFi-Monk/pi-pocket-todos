@@ -74,8 +74,13 @@
     list-style: none;
 }
 
+/* One task and its branch: the row, then its steps. The rail is drawn on the task, so it runs past a branch to
+   the next parent, or stops at the branch when the task is last. */
 .td-task {
     position: relative;
+}
+
+.td-row {
     display: grid;
     grid-template-columns: 20px 1fr auto;
     align-items: start;
@@ -85,7 +90,8 @@
     border-radius: 8px;
 }
 
-.td-task:hover {
+.td-row:hover,
+.td-sub:hover {
     background: var(--card);
 }
 
@@ -101,9 +107,15 @@
     border-left: 2px dotted var(--td-connector);
 }
 
-/* The last step ends the path: no line runs past it. */
-.td-task:last-child::before {
+/* The last step ends the path: no line runs past it. A last task with a branch keeps its line down to the
+   branch's first step, level with that step's circle: 12 + 20 + 2 is the circle's end, 32 more the branch. */
+.td-task:last-child:not(.td-branch)::before {
     content: none;
+}
+
+.td-task.td-branch:last-child::before {
+    bottom: auto;
+    height: 32px;
 }
 
 /* A done step's path is complete, so its connector is solid in the success colour, not dotted like the steps
@@ -158,6 +170,75 @@
     border: 0;
 }
 
+/* A step's circle is 16 px on the inner rail, 2 px down so its centre matches its text's line box; its hit area
+   still fills the 44 px row. */
+.td-sub .td-check {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    font-size: 10px;
+}
+
+.td-sub .td-check::after {
+    top: -14px;
+    left: -4px;
+    width: 44px;
+    height: 44px;
+}
+
+/* The inner rail: one level only, 28 px in from the list edge. */
+.td-subs {
+    margin: 0 0 0 28px;
+    padding: 0;
+    list-style: none;
+}
+
+.td-sub {
+    position: relative;
+    display: grid;
+    grid-template-columns: 16px 1fr auto;
+    align-items: start;
+    gap: 8px;
+    min-height: 44px;
+    padding: 12px 4px;
+    border-radius: 8px;
+}
+
+/* From under one step circle to the top of the next, at the circle's centre. */
+.td-sub::before {
+    content: "";
+    position: absolute;
+    top: 32px;
+    bottom: -14px;
+    left: 11px;
+    border-left: 2px dotted var(--td-connector);
+}
+
+/* The last step ends the inner rail. */
+.td-sub:last-child::before {
+    content: none;
+}
+
+/* Leaving a done step, the path turns solid in the success colour, as on the outer rail. */
+.td-sub.td-done::before {
+    border-left: 2px solid var(--ok);
+}
+
+/* The branch bar: from the outer rail's right edge to the first step's circle, level with its centre. */
+.td-sub:first-child::after {
+    content: "";
+    position: absolute;
+    left: -13px;
+    top: 21px;
+    width: 17px;
+    height: 0;
+    border-top: 2px dotted var(--td-connector);
+}
+
+.td-task.td-done > .td-subs > .td-sub:first-child::after {
+    border-top: 2px solid var(--ok);
+}
+
 /* The text and its "now" badge: 1 flow, so the badge stays on the stop's own line, not at the row's far end. */
 .td-main {
     display: flex;
@@ -198,9 +279,20 @@
     white-space: nowrap;
 }
 
-.td-drop {
-    position: relative;
-    padding: 0 2px;
+/* A row's actions: + adds a step, x deletes, each its own 44 px button. The negative margins let the
+   buttons fill the row's padding, so the row keeps its 44 px height. */
+.td-acts {
+    display: flex;
+    margin: -12px -4px -12px 0;
+}
+
+.td-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     border: 0;
     background: none;
     color: var(--muted);
@@ -210,27 +302,37 @@
     cursor: pointer;
 }
 
-/* The x is a glyph, so its hit area is the target: 44 px, filling the row and reaching its right edge. */
-.td-drop::after {
-    content: "";
-    position: absolute;
-    top: -12px;
-    right: -4px;
-    width: 44px;
-    height: 44px;
+.td-add-sub:hover {
+    color: var(--text);
 }
 
 .td-drop:hover {
     color: var(--err);
 }
 
+/* The armed delete says so on its own label, as the clear links do, and hides the + it would race. */
+.td-acts.is-arming .td-add-sub {
+    display: none;
+}
+
+.td-drop.td-armed {
+    width: auto;
+    padding: 0 6px;
+    color: var(--err);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
 @media (hover: hover) {
-    .td-drop {
+    .td-acts {
         visibility: hidden;
     }
 
-    .td-task:hover .td-drop,
-    .td-drop:focus-visible {
+    .td-row:hover .td-acts,
+    .td-sub:hover .td-acts,
+    .td-acts:focus-within,
+    .td-acts.is-arming {
         visibility: visible;
     }
 }
@@ -327,16 +429,84 @@
 }
 
 .td-add {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto;
     /* The field grows down from its first line, so the button stays beside the last one, where the caret is. */
-    align-items: flex-end;
+    align-items: end;
     gap: 8px;
     /* The field keeps the bottom when the list is empty and no clear row pushes it: the panel fills its body. */
     margin-top: auto;
 }
 
+/* Step mode's chip: which task the next line goes under, above the field it belongs to. Its own name: the
+   overview's filter chips are another control with another look. */
+.td-step-chip {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 2px 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* The chip's task is gone from the list: the next add keeps its text and says what happened. */
+.td-step-chip-gone {
+    border-color: var(--warn);
+}
+
+.td-step-chip-gone .td-step-chip-task {
+    color: var(--warn);
+    text-decoration: line-through;
+}
+
+.td-step-chip-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.td-step-chip-task {
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* The close is a 44 px target: its box overhangs the 32 px chip by 6 px over and under, as the circles do. */
+.td-step-chip-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px -2px -6px auto;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.td-step-chip-close:hover {
+    color: var(--text);
+}
+
+/* A step that cannot be added as one: its words sit under the chip, above the field that keeps the draft. */
+.td-add-error {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
 .td-add textarea {
-    flex: 1;
     min-width: 0;
     /* A textarea keeps the UA's monospace family unless it is told: the field uses the panel's font. */
     font: inherit;
@@ -349,10 +519,6 @@
     overflow-y: auto;
     /* One line reads like the input it replaces, and a long task wraps instead of running off the side. */
     line-height: 1.4;
-}
-
-.td-add .button {
-    flex: none;
 }
 
 /* The field and its button are the panel's main action, so they keep a 44 px height on every pointer. */
@@ -1032,6 +1198,15 @@
     .td-link,
     .td-gate-row {
         min-height: 44px;
+    }
+
+    /* The step chip and its close grow with the pointer too. */
+    .td-step-chip {
+        min-height: 44px;
+    }
+
+    .td-step-chip-close {
+        margin-block: 0;
     }
 
     /* "Add" is a short word: the width needs the same 44 px floor as the height. */
