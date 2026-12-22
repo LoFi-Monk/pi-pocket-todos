@@ -1,0 +1,288 @@
+<script type="application/json" id="pocket-component">
+  {
+    "name": "Subtask row",
+    "description": "One step nested under a parent task: a 16 px circle on a second, inner rail that branches from the parent's connector. One level only. A step carries the now badge and the spinner the same way a parent does, and the parent's + opens the Add field in step mode. Deleting a parent that has steps asks twice, like Clear unfinished. While a step under a parent is active, the parent circle carries the active cue too (accent ring, or the spinner while running), with its text unchanged and no now badge.",
+    "states": ["pending", "done", "active", "running", "hover", "armed"]
+  }
+</script>
+<style>
+  .pk-tasks {
+    --pk-indent: var(--space-7);
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-width: calc(var(--space-4) * 20);
+  }
+  .pk-task { position: relative; }
+  .pk-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: calc(var(--space-4) + var(--space-1)) 1fr auto;
+    align-items: start;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-1);
+    border-radius: var(--radius-md);
+  }
+  .pk-task.is-hover > .pk-row { background: var(--color-bg-surface); }
+  /* The outer rail: from under the parent circle toward the next parent circle. */
+  .pk-task::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--space-3) + var(--space-4) + var(--space-1) + var(--space-0-5));
+    bottom: calc(var(--space-3) * -1);
+    left: calc(var(--space-3) + var(--space-0-5) / 2);
+    border-left: var(--space-0-5) dotted var(--color-timeline-connector);
+  }
+  .pk-task:last-child:not(.pk-branch)::before { content: none; }
+  /* The last parent stops its rail level with the first step's circle: the branch is its last stop. */
+  .pk-task.pk-branch:last-child::before { bottom: auto; height: calc(var(--space-4) * 2); }
+  /* Leaving a done parent the rail runs solid in success green, down the branch too. */
+  .pk-task.is-done::before { border-left: var(--space-0-5) solid var(--color-status-success); }
+
+  .pk-row .circle,
+  .pk-sub .circle {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: var(--space-0-5) solid var(--color-timeline-ring);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-accent-ink);
+    font-size: var(--text-xs);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .pk-row .circle { width: calc(var(--space-4) + var(--space-1)); height: calc(var(--space-4) + var(--space-1)); }
+  /* The 16 px step circle sits 2 px down so its centre matches the line box of its text. */
+  .pk-sub .circle { width: var(--space-4); height: var(--space-4); margin-top: var(--space-0-5); }
+  .pk-row .circle::after { content: ""; position: absolute; inset: calc((var(--space-4) * 2 + var(--space-3) - (var(--space-4) + var(--space-1))) / -2); }
+  .pk-sub .circle::after { content: ""; position: absolute; inset: calc((var(--space-4) * 2 + var(--space-3) - var(--space-4)) / -2); }
+  .pk-task.is-done > .pk-row .circle,
+  .pk-sub.is-done > .circle { border-color: var(--color-status-success); background: var(--color-status-success); }
+  .pk-task.is-active > .pk-row .circle,
+  .pk-sub.is-active > .circle { border-color: var(--color-accent-default); }
+  /* A parent with an active step keeps the active cue on its circle: the outer rail shows where the work is. */
+  .pk-task.is-branch-active:not(.is-done):not(.is-active) > .pk-row .circle { border-color: var(--color-accent-default); }
+  .pk-task.is-running > .pk-row .circle,
+  .pk-sub.is-running > .circle { border: 0; }
+
+  .pk-row .main,
+  .pk-sub .main { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1-5); min-width: 0; }
+  .pk-row .text,
+  .pk-sub .text { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; color: var(--color-text-primary); }
+  .pk-task.is-done > .pk-row .text,
+  .pk-sub.is-done > .main .text { color: var(--color-text-muted); text-decoration: line-through; text-decoration-color: var(--color-border-strong); }
+  .pk-task.is-active > .pk-row .text,
+  .pk-sub.is-active > .main .text { color: var(--color-accent-default); font-weight: 600; }
+
+  .pk-row .badge,
+  .pk-sub .badge {
+    padding: var(--space-0-5) var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-accent-default);
+    color: var(--color-accent-ink);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* A row's actions: each one its own 44 px button; the + opens the Add field in step mode. */
+  .pk-acts { display: flex; margin: calc(var(--space-3) * -1) calc(var(--space-1) * -1) calc(var(--space-3) * -1) 0; }
+  .pk-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--space-4) * 2 + var(--space-3));
+    height: calc(var(--space-4) * 2 + var(--space-3));
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: var(--text-base);
+    line-height: 1;
+    cursor: pointer;
+  }
+  /* The panel shows these on row hover or focus on a fine pointer, and always on touch; the specimen shows them always. */
+  .pk-add-sub:hover { color: var(--color-text-primary); }
+  .pk-drop:hover { color: var(--color-status-danger); }
+  .pk-acts.is-arming .pk-add-sub { display: none; }
+  .pk-drop.pk-armed { width: auto; padding: 0 var(--space-2); color: var(--color-status-danger); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
+
+  /* The inner rail: one level only, indented 28 px from the list edge. */
+  .pk-subs { margin: 0 0 0 var(--pk-indent); padding: 0; list-style: none; }
+  .pk-sub {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--space-4) 1fr auto;
+    align-items: start;
+    gap: var(--space-2);
+    min-height: calc(var(--space-4) * 2 + var(--space-3));
+    padding: var(--space-3) var(--space-1);
+    border-radius: var(--radius-md);
+  }
+  .pk-sub.is-hover { background: var(--color-bg-surface); }
+  /* From under one step circle to the top of the next step circle, at the circle's centre. */
+  .pk-sub::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--space-3) + var(--space-0-5) + var(--space-4) + var(--space-0-5));
+    bottom: calc((var(--space-3) + var(--space-0-5)) * -1);
+    left: calc(var(--space-3) - var(--space-0-5) / 2);
+    border-left: var(--space-0-5) dotted var(--color-timeline-connector);
+  }
+  .pk-sub:last-child::before { content: none; }
+  .pk-sub.is-done::before { border-left: var(--space-0-5) solid var(--color-status-success); }
+  /* The branch bar: from the outer rail's right edge to the first step's circle, level with its centre. */
+  .pk-sub:first-child::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--space-3) + var(--space-0-5) / 2 - var(--pk-indent));
+    width: calc(var(--pk-indent) - var(--space-3) - var(--space-0-5) / 2 + var(--space-1));
+    top: calc(var(--space-3) + var(--space-0-5) + var(--space-4) / 2 - var(--space-0-5) / 2);
+    height: 0;
+    border-top: var(--space-0-5) dotted var(--color-timeline-connector);
+  }
+  .pk-task.is-done > .pk-subs > .pk-sub:first-child::after { border-top: var(--space-0-5) solid var(--color-status-success); }
+
+  /* The app's Spinner as the active step's marker while the session runs. */
+  .pk-row .spinner,
+  .pk-sub .spinner {
+    position: relative; display: inline-block; flex: none;
+    width: var(--space-2-5); height: var(--space-2-5);
+    background:
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 0 0 / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat,
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 100% 0 / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat,
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 0 100% / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat,
+      linear-gradient(var(--color-border-default), var(--color-border-default)) 100% 100% / calc(50% - var(--space-0-5) / 2) calc(50% - var(--space-0-5) / 2) no-repeat;
+  }
+  .pk-row .spinner::before,
+  .pk-sub .spinner::before {
+    content: ""; position: absolute; left: 0; top: 0;
+    width: calc(50% - var(--space-0-5) / 2); height: calc(50% - var(--space-0-5) / 2);
+    background: var(--color-accent-default);
+    animation: pk-sub-quadrant var(--motion-duration-spin) steps(1, end) infinite;
+  }
+  @keyframes pk-sub-quadrant {
+    0% { transform: translate(0, calc(100% + var(--space-0-5))); background: var(--color-accent-default); }
+    25% { transform: translate(0, 0); background: color-mix(in oklab, var(--color-accent-default) 67%, var(--color-spark-default)); }
+    50% { transform: translate(calc(100% + var(--space-0-5)), 0); background: color-mix(in oklab, var(--color-accent-default) 33%, var(--color-spark-default)); }
+    75% { transform: translate(calc(100% + var(--space-0-5)), calc(100% + var(--space-0-5))); background: var(--color-spark-default); }
+  }
+  @media (prefers-reduced-motion: reduce) { .pk-row .spinner::before, .pk-sub .spinner::before { animation: none; } }
+</style>
+<template data-state="pending"
+  ><ul class="pk-tasks"><li class="pk-task pk-branch">
+    <div class="pk-row">
+      <button class="circle" type="button" aria-pressed="false" aria-label="Done: Pick the row controls for the overview"></button>
+      <span class="main"><span class="text">Pick the row controls for the overview</span></span>
+      <span class="pk-acts">
+        <button class="pk-act pk-add-sub" type="button" aria-label="Add a step under: Pick the row controls for the overview">+</button>
+        <button class="pk-act pk-drop" type="button" aria-label="Delete: Pick the row controls for the overview and its 1 step">×</button>
+      </span>
+    </div>
+    <ul class="pk-subs"><li class="pk-sub">
+      <button class="circle" type="button" aria-pressed="false" aria-label="Done: Sketch the close button"></button>
+      <span class="main"><span class="text">Sketch the close button</span></span>
+      <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Sketch the close button">×</button></span>
+    </li></ul>
+  </li></ul></template>
+<template data-state="done"
+  ><ul class="pk-tasks"><li class="pk-task pk-branch is-done">
+    <div class="pk-row">
+      <button class="circle" type="button" aria-pressed="true" aria-label="Done: Read the panel and overview code">✓</button>
+      <span class="main"><span class="text">Read the panel and overview code</span></span>
+      <span class="pk-acts">
+        <button class="pk-act pk-add-sub" type="button" aria-label="Add a step under: Read the panel and overview code">+</button>
+        <button class="pk-act pk-drop" type="button" aria-label="Delete: Read the panel and overview code and its 2 steps">×</button>
+      </span>
+    </div>
+    <ul class="pk-subs">
+      <li class="pk-sub is-done">
+        <button class="circle" type="button" aria-pressed="true" aria-label="Done: Open todos/style.css">✓</button>
+        <span class="main"><span class="text">Open todos/style.css</span></span>
+        <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Open todos/style.css">×</button></span>
+      </li>
+      <li class="pk-sub is-done">
+        <button class="circle" type="button" aria-pressed="true" aria-label="Done: Read overview.js">✓</button>
+        <span class="main"><span class="text">Read overview.js</span></span>
+        <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Read overview.js">×</button></span>
+      </li>
+    </ul>
+  </li></ul></template>
+<template data-state="active"
+  ><ul class="pk-tasks"><li class="pk-task pk-branch is-branch-active">
+    <div class="pk-row">
+      <button class="circle" type="button" aria-pressed="false" aria-label="Done: Check the panel at 390 px"></button>
+      <span class="main"><span class="text">Check the panel at 390 px</span></span>
+      <span class="pk-acts">
+        <button class="pk-act pk-add-sub" type="button" aria-label="Add a step under: Check the panel at 390 px">+</button>
+        <button class="pk-act pk-drop" type="button" aria-label="Delete: Check the panel at 390 px and its 1 step">×</button>
+      </span>
+    </div>
+    <ul class="pk-subs"><li class="pk-sub is-active">
+      <button class="circle" type="button" aria-pressed="false" aria-label="Done: Tap every control once"></button>
+      <span class="main"><span class="text">Tap every control once</span><span class="badge">now</span></span>
+      <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Tap every control once">×</button></span>
+    </li></ul>
+  </li></ul></template>
+<template data-state="running"
+  ><ul class="pk-tasks"><li class="pk-task pk-branch is-branch-active is-running">
+    <div class="pk-row">
+      <button class="circle" type="button" aria-label="Running"><span class="spinner" role="status" aria-label="Running"></span></button>
+      <span class="main"><span class="text">Check the panel at 390 px</span></span>
+      <span class="pk-acts">
+        <button class="pk-act pk-add-sub" type="button" aria-label="Add a step under: Check the panel at 390 px">+</button>
+        <button class="pk-act pk-drop" type="button" aria-label="Delete: Check the panel at 390 px and its 1 step">×</button>
+      </span>
+    </div>
+    <ul class="pk-subs"><li class="pk-sub is-active is-running">
+      <button class="circle" type="button" aria-label="Running"><span class="spinner" role="status" aria-label="Running"></span></button>
+      <span class="main"><span class="text">Tap every control once</span><span class="badge">now</span></span>
+      <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Tap every control once">×</button></span>
+    </li></ul>
+  </li></ul></template>
+<template data-state="hover"
+  ><ul class="pk-tasks"><li class="pk-task pk-branch is-hover">
+    <div class="pk-row">
+      <button class="circle" type="button" aria-pressed="false" aria-label="Done: Pick the row controls for the overview"></button>
+      <span class="main"><span class="text">Pick the row controls for the overview</span></span>
+      <span class="pk-acts">
+        <button class="pk-act pk-add-sub" type="button" aria-label="Add a step under: Pick the row controls for the overview">+</button>
+        <button class="pk-act pk-drop" type="button" aria-label="Delete: Pick the row controls for the overview and its 1 step">×</button>
+      </span>
+    </div>
+    <ul class="pk-subs"><li class="pk-sub is-hover">
+      <button class="circle" type="button" aria-pressed="false" aria-label="Done: Sketch the close button"></button>
+      <span class="main"><span class="text">Sketch the close button</span></span>
+      <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Sketch the close button">×</button></span>
+    </li></ul>
+  </li></ul></template>
+<template data-state="armed"
+  ><ul class="pk-tasks"><li class="pk-task pk-branch is-hover">
+    <div class="pk-row">
+      <button class="circle" type="button" aria-pressed="false" aria-label="Done: Pick the row controls for the overview"></button>
+      <span class="main"><span class="text">Pick the row controls for the overview</span></span>
+      <span class="pk-acts is-arming">
+        <button class="pk-act pk-add-sub" type="button" aria-label="Add a step under: Pick the row controls for the overview">+</button>
+        <button class="pk-act pk-drop pk-armed" type="button" aria-label="Confirm delete: Pick the row controls for the overview and its 2 steps">Sure? Tap again</button>
+      </span>
+    </div>
+    <ul class="pk-subs">
+      <li class="pk-sub is-done">
+        <button class="circle" type="button" aria-pressed="true" aria-label="Done: Sketch the close button">✓</button>
+        <span class="main"><span class="text">Sketch the close button</span></span>
+        <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Sketch the close button">×</button></span>
+      </li>
+      <li class="pk-sub">
+        <button class="circle" type="button" aria-pressed="false" aria-label="Done: Decide the close button"></button>
+        <span class="main"><span class="text">Decide the close button</span></span>
+        <span class="pk-acts"><button class="pk-act pk-drop" type="button" aria-label="Delete: Decide the close button">×</button></span>
+      </li>
+    </ul>
+  </li></ul></template>
