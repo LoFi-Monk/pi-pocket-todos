@@ -532,6 +532,59 @@ group("the todo_write tool", () => {
             { text: "parent", status: "pending", subtasks: [{ text: "step", status: "pending" }] },
         ]);
     });
+
+    it("stores a write with subtasks and bumps the revision once", async () => {
+        const { extension, lists, sent, request } = fakeWeb();
+        const items: Task[] = [{ text: "parent", status: "active", subtasks: [{ text: "step", status: "pending" }] }];
+        const result = (await toolOf(extension).execute(
+            { tasks: items, rev: 0 },
+            { conversationId: id(7), commit: request(7).commit } as never,
+            {} as never,
+        )) as { details: { rev: number } };
+
+        // The subtasks ride in the items, so the write is 1 change: revision 0 -> 1, never 2.
+        assert.equal(result.details.rev, 1);
+        assert.deepEqual(lists.get(7), { items, rev: 1 });
+        assert.equal(sent.length, 1);
+        assert.deepEqual(sent[0], { name: "todos", data: { conversation: 7, items, rev: 1 } });
+    });
+
+    it("refuses a stale write with subtasks, and keeps the live list", async () => {
+        const { extension, routes, request } = fakeWeb();
+        const edited: Task[] = [
+            { text: "from the panel", status: "pending", subtasks: [{ text: "panel step", status: "active" }] },
+        ];
+
+        // The person edits the list in the panel: revision 0 -> 1.
+        await routes.get("POST tasks/:conversation")!(request(7, { body: { items: edited, rev: 0 } }));
+
+        // Pi still holds revision 0, and a nested list of its own.
+        const result = await toolOf(extension).execute(
+            {
+                tasks: [{ text: "from Pi", status: "active", subtasks: [{ text: "pi step", status: "pending" }] }],
+                rev: 0,
+            },
+            { conversationId: id(7), commit: request(7).commit } as never,
+            {} as never,
+        );
+
+        if (result.kind !== undefined) {
+            throw new Error("the tool parked");
+        }
+
+        // The write is refused, so the panel's nested list is still the stored one.
+        assert.deepEqual(await routes.get("GET tasks/:conversation")!(request(7)), {
+            items: edited,
+            rev: 1,
+            busy: false,
+        });
+        assert.deepEqual(result.details, { items: edited, rev: 1 });
+        const text = (result.output ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+        assert.match(text, /The list changed since you read it; set the whole list again from this one\./);
+        // The live list comes back indented, so Pi can set it again as it stands.
+        assert.match(text, /\[ \] from the panel\n  \[>\] panel step/);
+        assert.match(text, /List revision: 1\./);
+    });
 });
 
 group("the todos section", () => {
@@ -664,6 +717,35 @@ group("the todos section", () => {
         assert.equal(first.calls[0][2], context);
         // Each session sees its own list, not another's.
         assert.match((await render(lists, 8)).text!, /\[ \] only mine$/m);
+    });
+
+    it("shows a task's subtasks indented under it, in stored order", async () => {
+        const lists = new Map<number, Stored>([
+            [
+                7,
+                {
+                    items: [
+                        {
+                            text: "parent",
+                            status: "active",
+                            subtasks: [
+                                { text: "second", status: "pending" },
+                                { text: "first", status: "done" },
+                            ],
+                        },
+                    ],
+                    rev: 3,
+                },
+            ],
+        ]);
+
+        const { text } = await render(lists);
+
+        // The same lines as the tool's echo: each step indented, in the order it was stored, not sorted.
+        assert.match(
+            text!,
+            /# TASKS\n3 tasks, 1 done:\n\[>\] parent\n  \[ \] second\n  \[x\] first\n\nCurrent revision: 3\./,
+        );
     });
 
     it("carries the list revision, so Pi can pass it to todo_write", async () => {
