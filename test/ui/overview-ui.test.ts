@@ -9,6 +9,11 @@ import { after, before, it } from "node:test";
 
 import { chromium, type Browser, type Page } from "playwright";
 
+// The route's own helpers, so a row's count is what the route derives, not a number typed in the test.
+import { overviewBadge, progressOf, rowState } from "../../todos/overview.ts";
+import type { OverviewRow } from "../../todos/overview.ts";
+import type { Task } from "../../todos/core.ts";
+
 // The install that holds preact and htm, found the same way the other tests find the app's packages.
 import { pocketRoot } from "../../scripts/pocket-resolve.mjs";
 
@@ -383,6 +388,121 @@ it("shows the rows and their icons, the ∞ badge, a folded list with a progress
     await page.waitForFunction(() => document.querySelectorAll(".td-overview-row").length === 1);
 
     // A throw in the page would show here, not as a silent missing row.
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("unfolds a parent's steps on its timeline, and the progress counts them", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-overview-row");
+
+    // 3 parents and 4 steps: a done parent with its 2 done steps, a parent holding an active step, and a plain one.
+    const tasks: Task[] = [
+        {
+            text: "one",
+            status: "done",
+            subtasks: [
+                { text: "a", status: "done" },
+                { text: "b", status: "done" },
+            ],
+        },
+        {
+            text: "two",
+            status: "pending",
+            subtasks: [
+                { text: "c", status: "active" },
+                { text: "d", status: "pending" },
+            ],
+        },
+        { text: "four", status: "pending" },
+    ];
+    const bar = progressOf(tasks);
+    const row: OverviewRow = {
+        session: 7,
+        title: "Seven",
+        tasks,
+        unfinished: bar.total - bar.done,
+        uncapped: false,
+        updatedAt: 100,
+        state: rowState(tasks),
+        rev: 0,
+    };
+
+    await page.evaluate(
+        (answer) => {
+            (window as any).__answer = answer;
+            (window as any).__fire("todos");
+        },
+        { rows: [row], badge: overviewBadge([row]) },
+    );
+    await page.waitForFunction(() => document.querySelectorAll(".td-overview-row").length === 1);
+
+    // The route counts a step as a task: 3 done of 7 lines (the done parent and its 2 done steps), 43%.
+    assert.deepEqual(bar, { done: 3, total: 7, percent: 43 });
+    assert.deepEqual(await page.$$eval(".td-overview-fraction", (nodes) => nodes.map((n) => n.textContent)), ["3/7"]);
+    assert.deepEqual(await page.$$eval(".td-overview-percent", (nodes) => nodes.map((n) => n.textContent)), ["43%"]);
+    assert.deepEqual(
+        await page.$$eval(".td-overview-track .td-fill", (nodes) => nodes.map((n) => (n as HTMLElement).style.width)),
+        ["43%"],
+    );
+
+    // The row's unfinished count comes from the route, steps included, so the Done filter leaves it out and
+    // Unfinished keeps it; no Clear finished action shows while a step is not done.
+    assert.equal(await page.locator(".td-overview-clear").count(), 0);
+    await page.getByRole("group", { name: "Filter" }).getByRole("button", { name: "Done" }).click();
+    assert.equal(await page.locator(".td-overview-row").count(), 0);
+    await page.getByRole("group", { name: "Filter" }).getByRole("button", { name: "Unfinished" }).click();
+    assert.equal(await page.locator(".td-overview-row").count(), 1);
+
+    await page.click(".td-overview-chevron");
+
+    // The steps are their own rows under the parent, in stored order, each with its status and text.
+    assert.deepEqual(await page.$$eval(".td-overview-sub", (nodes) => nodes.map((n) => n.className)), [
+        "td-overview-sub td-done",
+        "td-overview-sub td-done",
+        "td-overview-sub td-active",
+        "td-overview-sub td-pending",
+    ]);
+    assert.deepEqual(
+        await page.$$eval(".td-overview-sub .td-overview-task-text", (nodes) => nodes.map((n) => n.textContent)),
+        ["Done: a", "Done: b", "Active: c", "d"],
+    );
+    // A done step has its tick; the active step wears the only now badge, and its parent shows the cue without one.
+    assert.deepEqual(
+        await page.$$eval(".td-overview-sub .td-overview-marker", (nodes) => nodes.map((n) => n.textContent)),
+        ["✓", "✓", "", ""],
+    );
+    assert.equal(await page.locator(".td-now").count(), 1);
+    assert.equal(await page.locator(".td-overview-sub.td-active .td-now").count(), 1);
+    assert.deepEqual(
+        await page.$$eval(".td-overview-task", (nodes) => nodes.map((n) => n.classList.contains("td-branch-active"))),
+        [false, true, false],
+    );
+
+    // The second rail is 28 px in from the parent's edge; the branch bar joins it to the first step's circle.
+    assert.equal(
+        await page.evaluate(() => getComputedStyle(document.querySelector(".td-overview-subs")!).marginLeft),
+        "28px",
+    );
+    assert.equal(
+        await page.evaluate(
+            () => getComputedStyle(document.querySelector(".td-overview-sub:first-child")!, "::after").borderTopStyle,
+        ),
+        "solid",
+    );
+    // A done parent's branch is success green, as its own rail is; a done step's inner rail is solid too.
+    assert.deepEqual(
+        await page.$$eval(".td-overview-sub", (nodes) =>
+            nodes.map((n) => getComputedStyle(n, "::before").borderLeftStyle),
+        ),
+        ["solid", "solid", "dotted", "dotted"],
+    );
+
     assert.deepEqual(failures, []);
 
     await page.close();

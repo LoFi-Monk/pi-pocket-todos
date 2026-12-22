@@ -732,9 +732,15 @@
     border-left: 2px dotted var(--td-connector);
 }
 
-/* The last step ends the path: no line runs past it. */
-.td-overview-task:last-child::before {
+/* The last step ends the path: no line runs past it. A last parent with steps still runs its rail down to
+   their branch, which is its last stop. */
+.td-overview-task:last-child:not(.td-branch)::before {
     content: none;
+}
+
+.td-overview-task.td-branch:last-child::before {
+    bottom: auto;
+    height: 12px;
 }
 
 /* A done step's path is complete, so its connector is solid in the success colour, as in the panel. */
@@ -757,12 +763,18 @@
     line-height: 1;
 }
 
-.td-overview-task.td-done .td-overview-marker {
+/* The parent's own state rules reach its direct parts only: a nested step has its own, on the second rail. */
+.td-overview-task.td-done > .td-overview-marker {
     border-color: var(--ok);
     background: var(--ok);
 }
 
-.td-overview-task.td-active .td-overview-marker {
+.td-overview-task.td-active > .td-overview-marker {
+    border-color: var(--accent);
+}
+
+/* A parent whose step is active carries the cue on its circle, without the now badge. */
+.td-overview-task.td-branch-active > .td-overview-marker {
     border-color: var(--accent);
 }
 
@@ -781,13 +793,97 @@
     overflow-wrap: anywhere;
 }
 
-.td-overview-task.td-done .td-overview-task-text {
+.td-overview-task.td-done > .td-overview-task-main .td-overview-task-text {
     color: var(--muted);
     text-decoration: line-through;
     text-decoration-color: var(--line-strong);
 }
 
-.td-overview-task.td-active .td-overview-task-text {
+.td-overview-task.td-active > .td-overview-task-main .td-overview-task-text {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+/* A parent's steps: one level only, 28 px in on a second rail, with 16 px circles. The parent keeps its own 20 px
+   circle on the outer rail, and a short branch bar joins the 2. */
+.td-overview-subs {
+    grid-column: 1 / -1;
+    display: grid;
+    margin: 0 0 0 28px;
+    padding: 0;
+    list-style: none;
+}
+
+.td-overview-sub {
+    position: relative;
+    display: grid;
+    grid-template-columns: 16px 1fr;
+    align-items: start;
+    gap: 8px;
+    padding: 4px;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+}
+
+/* The inner rail: from under one step's circle to the top of the next. */
+.td-overview-sub::before {
+    content: "";
+    position: absolute;
+    /* The circle ends at 20 px (4 px of padding + 16 px); 2 px more keeps the first dot off its border. */
+    top: 22px;
+    bottom: -4px;
+    left: 11px;
+    border-left: 2px dotted var(--td-connector);
+}
+
+/* The last step ends the inner rail. */
+.td-overview-sub:last-child::before {
+    content: none;
+}
+
+.td-overview-sub.td-done::before {
+    border-left: 2px solid var(--ok);
+}
+
+/* The branch bar: from the outer rail's right edge to the first step's circle, at its centre height. */
+.td-overview-sub:first-child::after {
+    content: "";
+    position: absolute;
+    top: 11px;
+    left: -17px;
+    width: 29px;
+    height: 0;
+    border-top: 2px dotted var(--td-connector);
+}
+
+/* The branch takes the parent's state: success green when it is done. */
+.td-overview-task.td-done > .td-overview-subs > .td-overview-sub:first-child::after {
+    border-top: 2px solid var(--ok);
+}
+
+.td-overview-sub .td-overview-marker {
+    width: 16px;
+    height: 16px;
+    font-size: 10px;
+}
+
+.td-overview-sub.td-done .td-overview-marker {
+    border-color: var(--ok);
+    background: var(--ok);
+}
+
+.td-overview-sub.td-active .td-overview-marker {
+    border-color: var(--accent);
+}
+
+.td-overview-sub.td-done .td-overview-task-text {
+    color: var(--muted);
+    text-decoration: line-through;
+    text-decoration-color: var(--line-strong);
+}
+
+.td-overview-sub.td-active .td-overview-task-text {
     color: var(--accent);
     font-weight: 600;
 }
