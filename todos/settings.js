@@ -147,6 +147,9 @@ export default function setupSettings(pocket) {
                     } catch (failure) {
                         // The built-in words are not the route's to lose: the field keeps its ghost after a refusal.
                         setState({ ...base, builtinPromptText: state.builtinPromptText, error: failure.message });
+                        // The app's notice carries the refusal outside the sheet, with the route's reason; the
+                        // sheet's error stays in place under the field.
+                        pocket.notify("warning", `Tasks: the value was refused: ${failure.message}`);
                     }
                 });
         };

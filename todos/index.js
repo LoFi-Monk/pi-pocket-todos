@@ -17,6 +17,12 @@ const TICK = "M5 12.5l4.5 4.5L19 7";
  */
 const STALE_NOTICE = "Pi changed this list - showing its current state";
 
+/**
+ * What a refused list write tells the app's notice: a short line for a person who is not looking at the panel,
+ * while the panel's own alert stays as the explanation in place.
+ */
+const REFUSED_NOTICE = "Tasks: the list changed while you worked — reloaded";
+
 export default function setup(pocket) {
     const { html, useEffect, useState, Spinner } = pocket;
 
@@ -223,12 +229,16 @@ export default function setup(pocket) {
                 (failure) => {
                     if (failure.status !== 409) {
                         publish(conversation, before.items, before.rev, failure.message);
+                        // The app's notice says the real cause, with the route's words, as the settings
+                        // sheet's does; the panel's alert explains it in place.
+                        pocket.notify("warning", `Tasks: the value was refused: ${failure.message}`);
 
                         return false;
                     }
 
                     // The list moved under this edit: show the live one with the notice, so the person can redo it.
                     // A 409 is not a fault of their edit, so it gets its own words, not the server's long sentence.
+                    pocket.notify("warning", REFUSED_NOTICE);
                     pocket.api(`tasks/${conversation}`).then(
                         (answer) => publish(conversation, answer.items, answer.rev, STALE_NOTICE),
                         () => publish(conversation, before.items, before.rev, failure.message),

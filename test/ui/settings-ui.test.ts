@@ -140,6 +140,8 @@ const PAGE = `<!doctype html>
                 ],
             ]);
             const settingsWrites = [];
+            // The notices the module raised: a level and its words.
+            const notices = [];
             const opened = [];
             const handlers = new Map();
             const conversationListeners = [];
@@ -278,6 +280,7 @@ const PAGE = `<!doctype html>
                     };
                 },
                 toolCall: () => {},
+                notify: (level, message) => notices.push({ level, message }),
             };
 
             setup(pocket);
@@ -287,6 +290,7 @@ const PAGE = `<!doctype html>
 
             // What the test reads and does from outside the page.
             window.__opened = opened;
+            window.__notices = notices;
             window.__settings = () => settings.get(conversation);
             window.__settingsWrites = settingsWrites;
             window.__railRemoved = () => railRemoved;
@@ -603,6 +607,38 @@ it("shows the built-in words as ghost text, and refuses an armed save with no wo
     assert.match((await page.textContent(".td-setting-error")) ?? "", /must be non-empty/);
     assert.equal(await page.evaluate(() => (window as any).__settings()?.promptText), GUIDE);
     assert.equal(await page.evaluate(() => (window as any).__settings()?.useCustomPrompt), true);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("raises one warning notice when a settings save is refused, and none when it lands", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+    await page.click("#panel .td-gear");
+
+    // A save that lands raises no app notice.
+    await page.fill(".td-setting-cap", "9");
+    await page.waitForFunction(() => (window as any).__settings()?.cap === 9);
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices), []);
+
+    // An over-long wording is refused by the route: the sheet's error stays in place, and the app's notice
+    // carries the refusal once, as a warning with the settled words and the route's reason.
+    await page.fill(".td-setting-prompt-text", "x".repeat(4001));
+    await page.locator(".td-setting-prompt-text").blur();
+    await page.waitForSelector(".td-setting-error");
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices), [
+        {
+            level: "warning",
+            message: "Tasks: the value was refused: promptText must be a string of at most 4000 characters.",
+        },
+    ]);
+    assert.match((await page.textContent(".td-setting-error")) ?? "", /at most 4000 characters/);
 
     assert.deepEqual(failures, []);
 

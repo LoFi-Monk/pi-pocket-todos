@@ -337,6 +337,7 @@ const PAGE = `<!doctype html>
                 api,
                 conversationId: () => conversation,
                 notice: (level, message) => notices.push({ level, message }),
+                notify: (level, message) => notices.push({ level, message }),
                 onDispose: (run) => {
                     disposers.push(run);
                 },
@@ -525,6 +526,8 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
         items: [{ text: "ship it", status: "active" }],
         rev: 4,
     });
+    // A write that lands raises no app notice.
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices), []);
 
     // Another tab writes first: this tab's next write is stale, and the panel shows the live list and the notice.
     await page.evaluate(() => (window as any).__otherTab());
@@ -533,6 +536,12 @@ it("ticks, adds, deletes, clears done, and shows a refused stale write", async (
     assert.match((await page.textContent(".td-notice")) ?? "", /Pi changed this list - showing its current state/);
     assert.equal(await statusText(), "1/2");
     assert.deepEqual(await texts(page), ["written elsewhere", "and one done"]);
+
+    // The refusal also reaches the app's notice, once, as a warning with the settled words: a person who is not
+    // looking at the panel sees it. The panel's alert is still there (read above), so the notice adds reach.
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices), [
+        { level: "warning", message: "Tasks: the list changed while you worked — reloaded" },
+    ]);
 
     // The notice is unmissable and near the list: full text size, bordered, and before the list it explains.
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".td-notice")!).fontSize), "14px");
@@ -727,6 +736,11 @@ it("grows the Add field with its text, scrolls it past 40% of the window, and sa
     await page.waitForSelector(".td-notice");
     assert.equal(await field.inputValue(), tooLong);
     assert.equal(await page.locator(".td-task").count(), 5);
+    // The app's notice names the real cause for a refusal that is not stale: the route's words, not the
+    // stale line, which is only true when the list moved under the edit.
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices), [
+        { level: "warning", message: "Tasks: the value was refused: A task has 2000 characters at most." },
+    ]);
 
     assert.deepEqual(failures, []);
 
