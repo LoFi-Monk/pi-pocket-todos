@@ -49,19 +49,25 @@ export default function setup(pocket) {
     /** Where a tap on the status line goes: the panel, or a page on an app that has no panels. */
     const opens = typeof pocket.panel === "function" ? { panel: "todos" } : { page: "todos" };
 
+    /** Every task line, steps too: the unit the counts measure, as the section and the overview count them. */
+    const lines = (items) => items.flatMap((task) => [task, ...(task.subtasks ?? [])]);
+
+    /** A count of steps with its noun: 1 step, 2 steps. */
+    const stepCount = (count) => `${count} ${count === 1 ? "step" : "steps"}`;
+
     /** The status line, and the panel's button: how many tasks are done, and which one Pi works on now. */
     const draw = () => {
-        const { items } = shown;
-        const done = items.filter((task) => task.status === "done").length;
-        const active = items.find((task) => task.status === "active");
+        const all = lines(shown.items);
+        const done = all.filter((task) => task.status === "done").length;
+        const active = all.find((task) => task.status === "active");
 
-        panel?.update({ badge: items.length - done });
+        panel?.update({ badge: all.length - done });
 
         if (typeof pocket.status !== "function") {
             return;
         }
 
-        if (items.length === 0) {
+        if (all.length === 0) {
             item?.remove();
             item = null;
 
@@ -70,9 +76,9 @@ export default function setup(pocket) {
 
         const spec = {
             id: "todos",
-            text: `${done}/${items.length}`,
-            short: `${done}/${items.length}`,
-            title: active ? `Now: ${active.text}` : `${done} of ${items.length} tasks done`,
+            text: `${done}/${all.length}`,
+            short: `${done}/${all.length}`,
+            title: active ? `Now: ${active.text}` : `${done} of ${all.length} tasks done`,
             ...opens,
         };
 
@@ -149,6 +155,13 @@ export default function setup(pocket) {
         // The clear action a first tap armed, and the revision it saw: a new list changes it, so the label returns.
         // The kind keeps one confirm from arming the other.
         const [sure, setSure] = useState(null);
+        // The task whose Add field is in step mode (the task's index and text when + opened it), and the task
+        // delete a first tap armed (with the revision it saw): a new list disarms the delete, and step mode follows
+        // its task by text, so a list change never sends the typed step as a top-level task.
+        const [stepOf, setStepOf] = useState(null);
+        const [dropArmed, setDropArmed] = useState(null);
+        // A step that cannot be added as one, such as a parent that another writer removed: the draft stays.
+        const [addError, setAddError] = useState(null);
 
         useEffect(() => {
             setState(shown);
@@ -219,11 +232,105 @@ export default function setup(pocket) {
             );
         };
 
+        /**
+         * Tick a task. A task marked done is done with its steps, so they turn done in the same write (the server
+         * cascades too); un-ticking leaves them as they are, since nothing rolls up.
+         */
         const toggle = (at) => {
             write(
-                shown.items.map((task, index) =>
-                    index === at ? { ...task, status: task.status === "done" ? "pending" : "done" } : task,
-                ),
+                shown.items.map((task, index) => {
+                    if (index !== at) {
+                        return task;
+                    }
+
+                    if (task.status === "done") {
+                        return { ...task, status: "pending" };
+                    }
+
+                    const subtasks = task.subtasks?.map((subtask) => ({ ...subtask, status: "done" }));
+
+                    return { ...task, status: "done", ...(subtasks === undefined ? {} : { subtasks }) };
+                }),
+            );
+        };
+
+        /**
+         * Tick 1 step, and only it. A done parent is done with its steps, so un-ticking one under it means the
+         * branch is not done: the parent goes back to pending in the same write, and the server's cascade has
+         * nothing to turn back.
+         */
+        const toggleSub = (at, subAt) => {
+            write(
+                shown.items.map((task, index) => {
+                    if (index !== at || task.subtasks === undefined) {
+                        return task;
+                    }
+
+                    const subtasks = task.subtasks.map((subtask, s) =>
+                        s === subAt ? { ...subtask, status: subtask.status === "done" ? "pending" : "done" } : subtask,
+                    );
+                    const reopened = task.status === "done" && subtasks.some((subtask) => subtask.status !== "done");
+
+                    return { ...task, ...(reopened ? { status: "pending" } : {}), subtasks };
+                }),
+            );
+        };
+
+        /** A task with this step list: an empty one is no list, the shape that cleanTasks stores. */
+        const withSubs = (task, subtasks) =>
+            subtasks.length === 0 ? { text: task.text, status: task.status } : { ...task, subtasks };
+
+        /** Delete 1 step at once: a step is small, and the branch above it stays. */
+        const dropSub = (at, subAt) => {
+            write(
+                shown.items.map((task, index) => {
+                    if (index !== at || task.subtasks === undefined) {
+                        return task;
+                    }
+
+                    return withSubs(
+                        task,
+                        task.subtasks.filter((_, s) => s !== subAt),
+                    );
+                }),
+            );
+        };
+
+        /** Whether the delete at this index is armed for the list on screen. */
+        const isArmed = (at) => dropArmed?.index === at && dropArmed.rev === state.rev;
+
+        /**
+         * Delete a task. A task with steps asks twice, as the clear links do: the first tap arms it for this
+         * revision and writes nothing, the second removes the branch. A task without steps goes at once.
+         */
+        const dropTask = (at, task) => {
+            if ((task.subtasks?.length ?? 0) > 0 && !isArmed(at)) {
+                setDropArmed({ index: at, rev: shown.rev });
+
+                return;
+            }
+
+            setDropArmed(null);
+            write(shown.items.filter((_, index) => index !== at));
+        };
+
+        /** Clear done removes every finished line: a done task with its steps, and a done step under an open one. */
+        const clearDone = () => {
+            write(
+                shown.items.flatMap((task) => {
+                    if (task.status === "done") {
+                        return [];
+                    }
+
+                    const was = task.subtasks ?? [];
+                    const kept = was.filter((subtask) => subtask.status !== "done");
+
+                    if (kept.length === was.length) {
+                        return [task];
+                    }
+
+                    return [withSubs(task, kept)];
+                }),
             );
         };
 
@@ -247,8 +354,33 @@ export default function setup(pocket) {
             // MAX_TEXT in core.ts is the only cap: the field takes the whole paragraph, and the server refuses
             // one that is too long.
             const sent = draft;
+            // Step mode follows its task by index, then by text: a list change moves it, and only a lost task stops
+            // it. A step is never sent as a top-level task without the person knowing.
+            const at = stepOf === null ? -1 : stepIndex(shown.items);
 
-            write([...shown.items, { text, status: "pending" }]).then((landed) => {
+            if (stepOf !== null && at === -1) {
+                setAddError(`"${stepOf.text}" is gone - tap + on a task again.`);
+
+                return;
+            }
+
+            const items =
+                at !== -1
+                    ? shown.items.map((task, index) =>
+                          index === at
+                              ? {
+                                    ...task,
+                                    subtasks: [
+                                        ...(task.subtasks ?? []),
+                                        // A done parent's steps are done: write it as the server stores it.
+                                        { text, status: task.status === "done" ? "done" : "pending" },
+                                    ],
+                                }
+                              : task,
+                      )
+                    : [...shown.items, { text, status: "pending" }];
+
+            write(items).then((landed) => {
                 // A refused write keeps the text, so the person can shorten it. Text typed meanwhile stays too.
                 if (!landed || field.value !== sent) {
                     return;
@@ -257,6 +389,8 @@ export default function setup(pocket) {
                 // The grown height would stay on the empty field, so the next task starts on one line.
                 field.style.height = "";
                 setDraft("");
+                setAddError(null);
+                setStepOf(null);
             });
         };
 
@@ -335,26 +469,54 @@ export default function setup(pocket) {
             return html`<div class="td-panel"><${Spinner} /></div>`;
         }
 
-        const done = state.items.filter((task) => task.status === "done").length;
-        const unfinished = state.items.length - done;
-        const percent = state.items.length === 0 ? 0 : Math.round((done / state.items.length) * 100);
+        // Every task line, steps too: the same progress the section and the overview count. A list without
+        // steps counts exactly as it did before them.
+        const all = lines(state.items);
+        const done = all.filter((task) => task.status === "done").length;
+        const unfinished = all.length - done;
+        const percent = all.length === 0 ? 0 : Math.round((done / all.length) * 100);
         // The spinner turns only while the session runs: a still ring says the same without pretending to move.
         const busy = state.busy === true;
+        /**
+         * A task's or step's circle: its status, the accent cue while it is current (or a step under it is), and
+         * the app's spinner in place of the ring while the session runs. Spinner, not Loader: Loader is a div with
+         * a label, and a div inside the button is invalid.
+         */
+        const marker = (line, { spinning, cue }, onTick) =>
+            html`<button
+                class=${`td-check td-check-${line.status}${spinning ? " td-check-busy" : cue ? " td-check-ring" : ""}`}
+                aria-pressed=${line.status === "done"}
+                aria-label=${`Done: ${line.text}`}
+                title=${line.status === "done" ? "Not done" : "Done"}
+                onClick=${onTick}
+            >
+                ${spinning ? html`<${Spinner} label="Running" />` : line.status === "done" ? "✓" : null}
+            </button>`;
+        // The task whose Add field is in step mode: the chip names it, and the parent is found again by index or
+        // text, so a list change moves the step instead of closing it.
+        const stepIndex = (items) => {
+            if (stepOf === null) {
+                return -1;
+            }
+
+            if (items[stepOf.index]?.text === stepOf.text) {
+                return stepOf.index;
+            }
+
+            return items.findIndex((task) => task.text === stepOf.text);
+        };
+        const stepAt = stepOf === null ? -1 : stepIndex(state.items);
+        const stepTarget = stepAt === -1 ? null : state.items[stepAt];
 
         return html`<div class=${`td-panel${busy ? " td-busy" : ""}`}>
             <div class="td-head">
-                <span class="td-count">${done}/${state.items.length}</span>
+                <span class="td-count">${done}/${all.length}</span>
                 <span class="td-bar"><span class="td-fill" style=${`width:${percent}%`}></span></span>
                 ${
                     // Back in the header, where the owner looks for it: 1 tap clears the done tasks.
                     done === 0
                         ? null
-                        : html`<button
-                              class="td-link td-clear-done"
-                              onClick=${() => write(shown.items.filter((task) => task.status !== "done"))}
-                          >
-                              Clear done
-                          </button>`
+                        : html`<button class="td-link td-clear-done" onClick=${clearDone}>Clear done</button>`
                 }
                 <button
                     class="td-gear"
@@ -377,46 +539,101 @@ export default function setup(pocket) {
                           No tasks. Pi writes them with its todo_write tool, or add one here.
                       </p>`
                     : html`<ul class="td-list">
-                          ${state.items.map(
-                              (task, index) =>
-                                  html`<li class=${`td-task td-${task.status}`}>
-                                      <button
-                                          class=${`td-check td-check-${task.status}${
-                                              task.status === "active"
-                                                  ? busy
-                                                      ? " td-check-busy"
-                                                      : " td-check-ring"
-                                                  : ""
-                                          }`}
-                                          aria-pressed=${task.status === "done"}
-                                          aria-label=${`Done: ${task.text}`}
-                                          title=${task.status === "done" ? "Not done" : "Done"}
-                                          onClick=${() => toggle(index)}
-                                      >
-                                          ${task.status === "done" ? "✓" : null}
-                                          ${
-                                              // Spinner, not Loader: Loader is a div with a label, and a div inside
-                                              // the button is invalid. Spinner is the marker itself; its label
-                                              // stays for a screen reader.
-                                              task.status === "active" && busy
-                                                  ? html`<${Spinner} label="Running" />`
-                                                  : null
-                                          }
-                                      </button>
+                          ${state.items.map((task, index) => {
+                              const subs = task.subtasks ?? [];
+                              const branch = subs.length > 0;
+                              const branchActive = subs.some((subtask) => subtask.status === "active");
+                              const armedHere = isArmed(index);
+                              // A parent whose step is active carries the cue on its own circle too, so the outer
+                              // rail shows where the work is; its text stays and it gets no now badge.
+                              const cue = task.status === "active" || (branchActive && task.status === "pending");
+                              const spinning = cue && busy;
+
+                              return html`<li
+                                  class=${`td-task td-${task.status}${branch ? " td-branch" : ""}${
+                                      branchActive ? " td-branch-active" : ""
+                                  }`}
+                              >
+                                  <div class="td-row">
+                                      ${marker(task, { spinning, cue }, () => toggle(index))}
                                       <span class="td-main">
                                           <span class="td-text">${task.text}</span>
                                           ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
                                       </span>
-                                      <button
-                                          class="td-drop"
-                                          aria-label=${`Delete: ${task.text}`}
-                                          title="Delete"
-                                          onClick=${() => write(shown.items.filter((_, at) => at !== index))}
-                                      >
-                                          ×
-                                      </button>
-                                  </li>`,
-                          )}
+                                      <span class=${`td-acts${armedHere ? " is-arming" : ""}`}>
+                                          ${
+                                              armedHere
+                                                  ? null
+                                                  : html`<button
+                                                        class="td-act td-add-sub"
+                                                        type="button"
+                                                        aria-label=${`Add a step under: ${task.text}`}
+                                                        title="Add a step"
+                                                        onClick=${() => {
+                                                            setStepOf({ index, text: task.text });
+                                                            setAddError(null);
+                                                        }}
+                                                    >
+                                                        +
+                                                    </button>`
+                                          }
+                                          <button
+                                              class=${`td-act td-drop${armedHere ? " td-armed" : ""}`}
+                                              type="button"
+                                              aria-label=${
+                                                  armedHere
+                                                      ? `Confirm delete: ${task.text} and its ${stepCount(subs.length)}`
+                                                      : subs.length === 0
+                                                        ? `Delete: ${task.text}`
+                                                        : `Delete: ${task.text} and its ${stepCount(subs.length)}`
+                                              }
+                                              title=${armedHere ? "Tap again to delete" : "Delete"}
+                                              onClick=${() => dropTask(index, task)}
+                                          >
+                                              ${armedHere ? "Sure? Tap again" : "×"}
+                                          </button>
+                                      </span>
+                                  </div>
+                                  ${
+                                      branch
+                                          ? html`<ul class="td-subs">
+                                                ${subs.map(
+                                                    (subtask, subAt) =>
+                                                        html`<li class=${`td-sub td-${subtask.status}`}>
+                                                            ${marker(
+                                                                subtask,
+                                                                {
+                                                                    spinning: subtask.status === "active" && busy,
+                                                                    cue: subtask.status === "active",
+                                                                },
+                                                                () => toggleSub(index, subAt),
+                                                            )}
+                                                            <span class="td-main">
+                                                                <span class="td-text">${subtask.text}</span>
+                                                                ${
+                                                                    subtask.status === "active"
+                                                                        ? html`<span class="td-now">now</span>`
+                                                                        : null
+                                                                }
+                                                            </span>
+                                                            <span class="td-acts">
+                                                                <button
+                                                                    class="td-act td-drop"
+                                                                    type="button"
+                                                                    aria-label=${`Delete: ${subtask.text}`}
+                                                                    title="Delete"
+                                                                    onClick=${() => dropSub(index, subAt)}
+                                                                >
+                                                                    ×
+                                                                </button>
+                                                            </span>
+                                                        </li>`,
+                                                )}
+                                            </ul>`
+                                          : null
+                                  }
+                              </li>`;
+                          })}
                       </ul>`
             }
             ${
@@ -438,10 +655,34 @@ export default function setup(pocket) {
                       </div>`
             }
             <form class="td-add" onSubmit=${submit}>
+                ${
+                    // Step mode: the chip says which task the next line goes under, and its × goes back to a task.
+                    // It stays while the task does, and says so when another writer removed it.
+                    stepOf === null
+                        ? null
+                        : html`<div class=${`td-step-chip${stepTarget === null ? " td-step-chip-gone" : ""}`}>
+                              <span class="td-step-chip-text">
+                                  Step under: <span class="td-step-chip-task">${stepOf.text}</span>
+                              </span>
+                              <button
+                                  class="td-step-chip-close"
+                                  type="button"
+                                  aria-label="Add a task instead"
+                                  title="Add a task instead"
+                                  onClick=${() => {
+                                      setStepOf(null);
+                                      setAddError(null);
+                                  }}
+                              >
+                                  ×
+                              </button>
+                          </div>`
+                }
+                ${addError === null ? null : html`<p class="td-error small td-add-error" role="alert">${addError}</p>`}
                 <textarea
                     rows="1"
-                    placeholder="Add a task"
-                    aria-label="Add a task"
+                    placeholder=${stepOf === null ? "Add a task" : "Add a step"}
+                    aria-label=${stepOf === null ? "Add a task" : "Add a step"}
                     value=${draft}
                     onInput=${edit}
                     onKeyDown=${keys}

@@ -50,6 +50,11 @@ const PAGE = `<!doctype html>
                 --accent: #7aa2f7;
                 --spark: #ad8ee6;
             }
+            /* The app's ground under the panel: without it, a dark-theme shot is light text on white. */
+            body {
+                background: var(--bg);
+                color: var(--text);
+            }
             /* The app's inline spinner, as pi-pocket's web/style.css draws it at default motion: this page has no
                app styles, and a screenshot of the running marker must show the spinner the app puts there. */
             .spinner {
@@ -238,7 +243,15 @@ const PAGE = `<!doctype html>
                     );
                 }
 
-                stored.items = body.items;
+                // The server's cascade, as cleanTasks gives it: a done task is done with its steps. The panel
+                // must never leave a pending step under a done parent, and this fake answers as the server does.
+                stored.items = body.items.map((task) => {
+                    if (task.status !== "done" || !Array.isArray(task.subtasks)) {
+                        return task;
+                    }
+
+                    return { ...task, subtasks: task.subtasks.map((step) => ({ ...step, status: "done" })) };
+                });
                 stored.rev += 1;
 
                 return copy(stored);
@@ -1087,6 +1100,254 @@ it("draws a step timeline, and the active spinner follows the run's busy state l
     await page.waitForFunction(() => (window as any).__released === true);
     assert.equal(await page.locator(".td-check-busy .spinner").count(), 1);
     await shot("10-timeline-held-read");
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("nests a task's steps, ticks the branch both ways, adds a step with +, and deletes it twice", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    const shot = async (name: string) => {
+        if (shots) {
+            await page.screenshot({ path: join(shots, name + ".png") });
+        }
+    };
+
+    // A list with one parent that has a step in each status, and one plain task after it. The page's stored list is
+    // the same object the routes answer from, so the test sets it and fires the event a write would.
+    await page.evaluate(() => {
+        const stored = (window as any).__list();
+        stored.items = [
+            {
+                text: "build the branch",
+                status: "pending",
+                subtasks: [
+                    { text: "step pending", status: "pending" },
+                    { text: "step active", status: "active" },
+                    { text: "step done", status: "done" },
+                ],
+            },
+            { text: "plain task", status: "pending" },
+        ];
+        stored.rev += 1;
+        (window as any).__fire("todos", { conversation: 7, items: stored.items, rev: stored.rev });
+    });
+    await page.waitForSelector(".td-subs .td-sub");
+
+    // The branch is drawn nested, one level, with a step in each status and each text under its parent.
+    assert.equal(await page.locator(".td-task.td-branch").count(), 1);
+    assert.equal(await page.locator(".td-subs .td-sub").count(), 3);
+    assert.equal(await page.locator(".td-sub.td-pending").count(), 1);
+    assert.equal(await page.locator(".td-sub.td-active").count(), 1);
+    assert.equal(await page.locator(".td-sub.td-done").count(), 1);
+    assert.deepEqual(await page.$$eval(".td-sub .td-text", (nodes) => nodes.map((node) => node.textContent)), [
+        "step pending",
+        "step active",
+        "step done",
+    ]);
+    // One level only: no step holds steps of its own.
+    assert.equal(await page.locator(".td-sub .td-sub, .td-sub .td-subs").count(), 0);
+
+    // The active step wears the now badge; its parent's circle carries the cue too, with no badge of its own.
+    assert.equal(await page.locator(".td-sub.td-active .td-now").count(), 1);
+    assert.equal(await page.locator(".td-task.td-branch > .td-row .td-now").count(), 0);
+    assert.equal(await page.locator(".td-task.td-branch-active > .td-row .td-check-ring").count(), 1);
+    // The cue is the same accent as the active step's ring, not just a class name.
+    assert.equal(
+        await page.evaluate(
+            () =>
+                getComputedStyle(document.querySelector(".td-task.td-branch-active > .td-row .td-check")!)
+                    .borderTopColor,
+        ),
+        await page.evaluate(
+            () => getComputedStyle(document.querySelector(".td-sub.td-active .td-check")!).borderTopColor,
+        ),
+    );
+
+    // The parent's circle is 20 px, the step's 16, and the step's tap is still 44.
+    assert.equal(Math.round((await page.locator(".td-task.td-branch > .td-row .td-check").boundingBox())!.width), 20);
+    assert.equal(Math.round((await page.locator(".td-sub .td-check").first().boundingBox())!.width), 16);
+    assert.deepEqual(
+        await page.evaluate(() => {
+            const after = getComputedStyle(document.querySelector(".td-sub .td-check")!, "::after");
+
+            return { width: Number.parseFloat(after.width), height: Number.parseFloat(after.height) };
+        }),
+        { width: 44, height: 44 },
+    );
+
+    // The count and the status line measure steps too: 1 done of 5 lines.
+    assert.equal(await page.textContent(".td-count"), "1/5");
+    assert.equal(await page.evaluate(() => (window as any).__status?.text), "1/5");
+    await shot("11-branch");
+
+    // A phone: the branch keeps its 2 rails and its 16 px steps, and nothing scrolls sideways.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shot("14-branch-390");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // The same branch on the app's dark default.
+    await page.evaluate(() => (document.documentElement.dataset.mode = "dark"));
+    await shot("16-branch-dark");
+    await page.evaluate(() => (document.documentElement.dataset.mode = ""));
+
+    // Ticking a step turns only it: the parent stays pending, and nothing rolls up.
+    await page.click(".td-sub:nth-child(1) .td-check");
+    await page.waitForFunction(() => document.querySelectorAll(".td-sub.td-done").length === 2);
+    assert.deepEqual(await page.$$eval(".td-sub", (nodes) => nodes.map((node) => node.className)), [
+        "td-sub td-done",
+        "td-sub td-active",
+        "td-sub td-done",
+    ]);
+    assert.equal(
+        await page.getAttribute(".td-task.td-branch", "class"),
+        "td-task td-pending td-branch td-branch-active",
+    );
+    assert.deepEqual(
+        await page.evaluate(() => (window as any).__writes.at(-1).items[0].subtasks.map((step: any) => step.status)),
+        ["done", "active", "done"],
+    );
+
+    // Ticking the parent turns its steps' ticks: every step is done with it.
+    await page.click(".td-task.td-branch > .td-row .td-check");
+    await page.waitForFunction(() => document.querySelectorAll(".td-sub.td-done").length === 3);
+    assert.equal(await page.getAttribute(".td-task.td-branch", "class"), "td-task td-done td-branch");
+    assert.equal(await page.locator(".td-sub.td-done .td-check-done").count(), 3);
+    assert.deepEqual(
+        await page.evaluate(() => (window as any).__writes.at(-1).items[0].subtasks.map((step: any) => step.status)),
+        ["done", "done", "done"],
+    );
+    await shot("12-branch-done");
+
+    // Un-ticking the parent leaves its steps done: the cascade runs one way, and nothing rolls up.
+    await page.click(".td-task.td-branch > .td-row .td-check");
+    await page.waitForFunction(() => document.querySelector(".td-task.td-branch")?.classList.contains("td-pending"));
+    assert.equal(await page.locator(".td-sub.td-done").count(), 3);
+    assert.equal(await page.getAttribute(".td-task.td-branch", "class"), "td-task td-pending td-branch");
+
+    // And ticking it again turns them all done, as before.
+    await page.click(".td-task.td-branch > .td-row .td-check");
+    await page.waitForFunction(() => document.querySelector(".td-task.td-branch")?.classList.contains("td-done"));
+    assert.equal(await page.locator(".td-sub.td-done").count(), 3);
+
+    // A step un-ticked under a done parent reopens the branch: the parent goes pending in the same write, so the
+    // server's cascade keeps the step pending. The stored list is what counts, not the sent payload.
+    await page.click(".td-sub:nth-child(1) .td-check");
+    await page.waitForFunction(() => document.querySelectorAll(".td-sub.td-pending").length === 1);
+    assert.equal(await page.getAttribute(".td-task.td-branch", "class"), "td-task td-pending td-branch");
+    assert.deepEqual(
+        await page.evaluate(() => ({
+            parent: (window as any).__list().items[0].status,
+            steps: (window as any).__list().items[0].subtasks.map((step: any) => step.status),
+        })),
+        { parent: "pending", steps: ["pending", "done", "done"] },
+    );
+
+    // + opens step mode: the chip names the parent, and the field asks for a step.
+    await page.hover(".td-task.td-branch > .td-row");
+    await page.click(".td-task.td-branch .td-add-sub");
+    await page.waitForSelector(".td-step-chip");
+    assert.equal(await page.textContent(".td-step-chip-task"), "build the branch");
+    assert.equal(await page.getAttribute(".td-add textarea", "placeholder"), "Add a step");
+    // The chip's close is a 44 px tap, though the chip is 32 px tall.
+    const close = (await page.locator(".td-step-chip-close").boundingBox())!;
+    assert.ok(close.width >= 44 && close.height >= 44, `the chip close is ${close.width}x${close.height}`);
+    await shot("13-step-mode");
+
+    // A write from elsewhere changes the list, not the step: the chip and the field stay in step mode, and the
+    // typed line goes under the parent, never into the list as a task.
+    await page.click(".td-task:nth-child(2) .td-check");
+    await page.waitForFunction(() => document.querySelector(".td-task:nth-child(2)")?.classList.contains("td-done"));
+    assert.equal(await page.textContent(".td-step-chip-task"), "build the branch");
+    assert.equal(await page.getAttribute(".td-add textarea", "placeholder"), "Add a step");
+
+    // The step it adds goes under the parent, not into the list as a task, and the chip closes after it.
+    await page.fill(".td-add textarea", "added step");
+    await page.click(".td-add .button");
+    await page.waitForFunction(() => document.querySelectorAll(".td-sub").length === 4);
+    assert.deepEqual(await page.$$eval(".td-sub .td-text", (nodes) => nodes.map((node) => node.textContent)), [
+        "step pending",
+        "step active",
+        "step done",
+        "added step",
+    ]);
+    assert.equal(await page.locator(".td-task").count(), 2);
+    // The parent is open now, so the new step is stored pending too.
+    assert.equal(await page.locator(".td-sub:nth-child(4).td-pending").count(), 1);
+    assert.equal(await page.locator(".td-step-chip").count(), 0);
+
+    // A step's own delete acts at once: no arm, no second tap.
+    await page.hover(".td-sub:nth-child(4)");
+    await page.click(".td-sub:nth-child(4) .td-drop");
+    await page.waitForFunction(() => document.querySelectorAll(".td-sub").length === 3);
+
+    // A parent with steps asks twice, as the clear links do: the first tap arms it, the second removes the branch.
+    await page.hover(".td-task.td-branch > .td-row");
+    const writes = await page.evaluate(() => (window as any).__writes.length);
+    await page.click(".td-task.td-branch > .td-row .td-drop");
+    assert.equal(await page.textContent(".td-task.td-branch .td-drop"), "Sure? Tap again");
+    assert.equal(await page.locator(".td-task.td-branch .td-add-sub").count(), 0);
+    assert.equal(await page.evaluate(() => (window as any).__writes.length), writes);
+    await shot("15-armed-delete");
+
+    await page.click(".td-task.td-branch .td-drop");
+    await page.waitForFunction(() => document.querySelectorAll(".td-task").length === 1);
+    assert.equal(await page.locator(".td-subs").count(), 0);
+    assert.deepEqual(await texts(page), ["plain task"]);
+
+    assert.deepEqual(failures, []);
+
+    await page.close();
+});
+
+it("Clear done clears finished lines at once, and keeps an open parent with its unfinished steps", async () => {
+    const page: Page = await browser!.newPage();
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+
+    await page.goto(base);
+    await page.waitForSelector(".td-task");
+
+    await page.evaluate(() => {
+        const stored = (window as any).__list();
+        stored.items = [
+            {
+                text: "open parent",
+                status: "pending",
+                subtasks: [
+                    { text: "done step", status: "done" },
+                    { text: "waiting step", status: "pending" },
+                ],
+            },
+            { text: "one-step parent", status: "pending", subtasks: [{ text: "its only step", status: "active" }] },
+            { text: "done task", status: "done", subtasks: [{ text: "done child", status: "done" }] },
+        ];
+        stored.rev += 1;
+        (window as any).__fire("todos", { conversation: 7, items: stored.items, rev: stored.rev });
+    });
+    await page.waitForSelector(".td-subs .td-sub");
+
+    // The singular label: one step, not "1 steps".
+    assert.equal(
+        await page.getAttribute(".td-task:nth-child(2) .td-drop", "aria-label"),
+        "Delete: one-step parent and its 1 step",
+    );
+
+    // Clear done acts at once, as the guideline says: nothing unfinished is lost, so it needs no second tap.
+    await page.click(".td-clear-done");
+    await page.waitForFunction(() => document.querySelectorAll(".td-sub").length === 2);
+    // The open parent stays with its waiting step, the done step and the done branch are gone.
+    assert.deepEqual(await texts(page), ["open parent", "waiting step", "one-step parent", "its only step"]);
+    assert.equal(await page.locator(".td-task").count(), 2);
+    assert.equal(await page.locator(".td-drop.td-armed").count(), 0);
 
     assert.deepEqual(failures, []);
 
