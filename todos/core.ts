@@ -74,8 +74,8 @@ function cleanStatus(status: unknown, name: LineName): Status {
 }
 
 /**
- * A task's subtasks, cleaned: one level only, each a line with a status. A subtask that carries its own
- * `subtasks` field is refused, even an empty one, so the one-level shape has no grey zone.
+ * A task's subtasks, cleaned: one level only, each a line with a status. A subtask that carries a non-empty
+ * `subtasks` list would nest, so it is refused; an empty list nests nothing and is dropped like any extra key.
  */
 function cleanSubtasks(value: unknown): Subtask[] {
     if (value === undefined) {
@@ -88,8 +88,9 @@ function cleanSubtasks(value: unknown): Subtask[] {
 
     return value.map((each: unknown) => {
         const subtask = each as { text?: unknown; status?: unknown; subtasks?: unknown } | null;
+        const nested = subtask?.subtasks;
 
-        if (subtask?.subtasks !== undefined) {
+        if (Array.isArray(nested) && nested.length > 0) {
             throw new Error("A subtask cannot have subtasks: the list is one level deep.");
         }
 

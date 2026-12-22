@@ -154,13 +154,21 @@ group("cleanTasks", () => {
     });
 
     it("refuses a nested or an invalid subtask, with words that name it", () => {
-        // One level: a subtask with its own subtasks is refused, even an empty list.
+        // One level: a subtask with its own subtasks is refused. An empty list nests nothing, so it is accepted.
         assert.throws(
             () =>
                 cleanTasks([
-                    { text: "p", status: "pending", subtasks: [{ text: "s", status: "pending", subtasks: [] }] },
+                    {
+                        text: "p",
+                        status: "pending",
+                        subtasks: [{ text: "s", status: "pending", subtasks: [{ text: "t", status: "pending" }] }],
+                    },
                 ]),
             /A subtask cannot have subtasks/,
+        );
+        assert.deepEqual(
+            cleanTasks([{ text: "p", status: "pending", subtasks: [{ text: "s", status: "pending", subtasks: [] }] }]),
+            [{ text: "p", status: "pending", subtasks: [{ text: "s", status: "pending" }] }],
         );
         assert.throws(() => cleanTasks([{ text: "p", status: "pending", subtasks: "s" }]), /subtasks must be a list/);
         assert.throws(
