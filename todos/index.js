@@ -514,9 +514,10 @@ export default function setup(pocket) {
         };
         const stepAt = stepOf === null ? -1 : stepIndex(state.items);
         const stepTarget = stepAt === -1 ? null : state.items[stepAt];
-        // The loop's count beside the switch while it runs: against the cap, or none while uncapped.
+        // The loop's count beside the switch while it can still go on: against the cap, or none while uncapped.
+        // At the cap the loop has ended, so no count shows, as after the last task is done.
         const loopCount =
-            gateState.on && gateState.count > 0
+            gateState.on && gateState.count > 0 && (gateState.uncapped || gateState.count < gateState.cap)
                 ? gateState.uncapped
                     ? `${gateState.count}, no cap`
                     : `${gateState.count} of ${gateState.cap}`

@@ -870,17 +870,24 @@ it("shows the loop's count in the Persist row, and says why the loop ended", asy
     await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: true }, count: 2 });
     assert.equal(await count(), "2, no cap");
 
-    // The loop stopped at the cap: one info notice names it, with the cap it stopped at.
+    // The loop stopped at the cap: one info notice names it, with the cap it stopped at, and the row keeps no
+    // count, as it keeps none when every task is done - a loop that cannot go on is not running.
     await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: false }, count: 5, ended: "cap" });
     assert.deepEqual(await page.evaluate(() => (window as any).__notices), [
         { level: "info", message: "Persist loop stopped at the cap (5)" },
     ]);
+    assert.equal(await page.locator(".td-gate-count").count(), 0);
 
-    // Every task done: the finished words, one notice for the one event.
+    // A raised cap lets it go on: the count comes back against the new cap.
+    await fire({ conversation: 7, gate: { on: true, cap: 7, uncapped: false }, count: 5 });
+    assert.equal(await count(), "5 of 7");
+
+    // Every task done: the finished words, one notice for the one event, and no count.
     await fire({ conversation: 7, gate: { on: true, cap: 5, uncapped: false }, count: 0, ended: "done" });
     assert.deepEqual(await page.evaluate(() => (window as any).__notices.slice(1)), [
         { level: "info", message: "Persist loop finished: all tasks done" },
     ]);
+    assert.equal(await page.locator(".td-gate-count").count(), 0);
 
     assert.deepEqual(failures, []);
 
