@@ -65,13 +65,23 @@ const compareRows = (order) => (a, b) =>
     (order === "oldest" ? a.updatedAt - b.updatedAt : b.updatedAt - a.updatedAt) ||
     b.session - a.session;
 
-/** Done and total, and the bar's width: the percent rounded to the nearest whole number. */
+/** A task and its steps, in stored order: the page counts and draws both the same way (ADR 0009). */
+const stepsOf = (task) => [task, ...(task.subtasks ?? [])];
+
+/**
+ * Done and total, and the bar's width: the percent rounded to the nearest whole number. A step counts as a task,
+ * so the bar agrees with the route's unfinished count (ADR 0009).
+ */
 const progressOf = (tasks) => {
-    const total = tasks.length;
-    const done = tasks.filter((task) => task.status === "done").length;
+    const all = tasks.flatMap(stepsOf);
+    const total = all.length;
+    const done = all.filter((task) => task.status === "done").length;
 
     return { done, total, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
 };
+
+/** The status word a screen reader reads before a task's text: the marker is visual only. */
+const wordOf = (status) => (status === "done" ? "Done: " : status === "active" ? "Active: " : "");
 
 /** The hint the overview gear carries when the page has no session: settings are per session (R27). */
 const NO_SESSION_HINT = "Open a session to change its task settings";
@@ -211,6 +221,45 @@ export default function setupOverview(pocket) {
                 )}
             </div>`;
 
+        /** One task's marker, text and now badge: a parent row and a nested step share them. */
+        const taskFace = (task) =>
+            html`<span class="td-overview-marker" aria-hidden="true">${task.status === "done" ? "✓" : null}</span>
+                <span class="td-overview-task-main">
+                    <span class="td-overview-task-text"
+                        >${
+                            wordOf(task.status) === "" ? null : html`<span class="td-sr">${wordOf(task.status)}</span>`
+                        }${task.text}</span
+                    >
+                    ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
+                </span>`;
+
+        /** One task on the timeline: its own row, and its steps on the second rail under it. */
+        const taskView = (task) => {
+            const steps = task.subtasks ?? [];
+            // An active step marks the parent's circle too, so the outer rail shows where the work is; the parent
+            // keeps its text and takes no now badge of its own (the design's rule).
+            const branchActive =
+                task.status !== "done" && task.status !== "active" && steps.some((step) => step.status === "active");
+
+            return html`<li
+                class=${`td-overview-task td-${task.status}${steps.length === 0 ? "" : " td-branch"}${
+                    branchActive ? " td-branch-active" : ""
+                }`}
+            >
+                ${taskFace(task)}
+                ${
+                    steps.length === 0
+                        ? null
+                        : html`<ul class="td-overview-subs">
+                              ${steps.map(
+                                  (step) =>
+                                      html`<li class=${`td-overview-sub td-${step.status}`}>${taskFace(step)}</li>`,
+                              )}
+                          </ul>`
+                }
+            </li>`;
+        };
+
         /** One session: the chevron that folds its tasks, the row that opens it, and the tasks when open. */
         const rowView = (row) => {
             const open = unfolded.has(row.session);
@@ -271,24 +320,7 @@ export default function setupOverview(pocket) {
                 ${
                     open
                         ? html`<ul class="td-overview-tasks">
-                              ${row.tasks.map((task) => {
-                                  const word =
-                                      task.status === "done" ? "Done: " : task.status === "active" ? "Active: " : "";
-
-                                  return html`<li class=${`td-overview-task td-${task.status}`}>
-                                      <span class="td-overview-marker" aria-hidden="true"
-                                          >${task.status === "done" ? "✓" : null}</span
-                                      >
-                                      <span class="td-overview-task-main">
-                                          <span class="td-overview-task-text"
-                                              >${
-                                                  word === "" ? null : html`<span class="td-sr">${word}</span>`
-                                              }${task.text}</span
-                                          >
-                                          ${task.status === "active" ? html`<span class="td-now">now</span>` : null}
-                                      </span>
-                                  </li>`;
-                              })}
+                              ${row.tasks.map(taskView)}
                           </ul>`
                         : null
                 }
