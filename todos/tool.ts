@@ -25,6 +25,19 @@ export function todoWrite(web: Web) {
                     status: Type.Union([Type.Literal("pending"), Type.Literal("active"), Type.Literal("done")], {
                         description: "pending, active, or done: active is the task you work on now.",
                     }),
+                    // One level: a step has text and status only, so the schema cannot ask for a nested step.
+                    subtasks: Type.Optional(
+                        Type.Array(
+                            Type.Object({
+                                text: Type.String({ description: "One step of the task, in a few words" }),
+                                status: Type.Union(
+                                    [Type.Literal("pending"), Type.Literal("active"), Type.Literal("done")],
+                                    { description: "pending, active, or done: active is the step you work on now." },
+                                ),
+                            }),
+                            { description: "The task's steps, one level deep. A step has no steps of its own." },
+                        ),
+                    ),
                 }),
                 { description: "Every task, in order. It replaces the list." },
             ),

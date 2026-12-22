@@ -504,6 +504,34 @@ group("the todo_write tool", () => {
         // The answer echoes the stored tree, each subtask indented under its parent.
         assert.match(result.output[0].text, /\n  \[x\] one\n  \[x\] two/);
     });
+
+    it("declares subtasks in the task schema, one level, and echoes them indented", async () => {
+        const { extension, lists, request } = fakeWeb();
+        const tool = toolOf(extension);
+        const task = (
+            tool.parameters as {
+                properties: {
+                    tasks: { items: { properties: Record<string, { items?: { properties?: object } }> } };
+                };
+            }
+        ).properties.tasks.items;
+
+        // The field is visible to the model, and a step has text and status only: no nested steps.
+        assert.ok("subtasks" in task.properties);
+        assert.deepEqual(Object.keys(task.properties.subtasks.items!.properties!).sort(), ["status", "text"]);
+
+        const result = (await tool.execute(
+            { tasks: [{ text: "parent", status: "pending", subtasks: [{ text: "step", status: "pending" }] }], rev: 0 },
+            { conversationId: id(7), commit: request(7).commit } as never,
+            {} as never,
+        )) as { output: { text: string }[] };
+
+        // The echo is the model's own nested list, indented under its parent, and the list is stored as given.
+        assert.match(result.output[0].text, /\[ \] parent\n  \[ \] step/);
+        assert.deepEqual(lists.get(7)!.items, [
+            { text: "parent", status: "pending", subtasks: [{ text: "step", status: "pending" }] },
+        ]);
+    });
 });
 
 group("the todos section", () => {
