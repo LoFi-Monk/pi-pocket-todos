@@ -336,6 +336,7 @@ const PAGE = `<!doctype html>
                 },
                 api,
                 conversationId: () => conversation,
+                notice: (level, message) => notices.push({ level, message }),
                 notify: (level, message) => notices.push({ level, message }),
                 onDispose: (run) => {
                     disposers.push(run);
@@ -735,6 +736,11 @@ it("grows the Add field with its text, scrolls it past 40% of the window, and sa
     await page.waitForSelector(".td-notice");
     assert.equal(await field.inputValue(), tooLong);
     assert.equal(await page.locator(".td-task").count(), 5);
+    // The app's notice names the real cause for a refusal that is not stale: the route's words, not the
+    // stale line, which is only true when the list moved under the edit.
+    assert.deepEqual(await page.evaluate(() => (window as any).__notices), [
+        { level: "warning", message: "Tasks: the value was refused: A task has 2000 characters at most." },
+    ]);
 
     assert.deepEqual(failures, []);
 

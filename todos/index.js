@@ -227,18 +227,18 @@ export default function setup(pocket) {
                     return true;
                 },
                 (failure) => {
-                    // One notice for the refusal, whichever its reason: the app's channel reaches the person
-                    // outside the panel, and the alert below explains it in place.
-                    pocket.notify("warning", REFUSED_NOTICE);
-
                     if (failure.status !== 409) {
                         publish(conversation, before.items, before.rev, failure.message);
+                        // The app's notice says the real cause, with the route's words, as the settings
+                        // sheet's does; the panel's alert explains it in place.
+                        pocket.notify("warning", `Tasks: the value was refused: ${failure.message}`);
 
                         return false;
                     }
 
                     // The list moved under this edit: show the live one with the notice, so the person can redo it.
                     // A 409 is not a fault of their edit, so it gets its own words, not the server's long sentence.
+                    pocket.notify("warning", REFUSED_NOTICE);
                     pocket.api(`tasks/${conversation}`).then(
                         (answer) => publish(conversation, answer.items, answer.rev, STALE_NOTICE),
                         () => publish(conversation, before.items, before.rev, failure.message),
@@ -882,7 +882,7 @@ export default function setup(pocket) {
         publishGate(conversation, count === undefined ? value : { ...value, count });
 
         if (ended === "done" || ended === "cap") {
-            pocket.notify(
+            pocket.notice(
                 "info",
                 ended === "done"
                     ? "Persist loop finished: all tasks done"
